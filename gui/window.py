@@ -1975,6 +1975,7 @@ class MainWindow(QMainWindow):
         _btn("⊞  CLAP LAUNCHER SHORTCUT", self._create_clap_shortcut)
         self._autostart_btn = _btn("◉  AUTO-START: OFF", self._toggle_autostart)
         _btn("⚙  CUSTOMISE ASSISTANT", self._open_customize)
+        _btn("🔑  API KEYS", self._open_api_config)
         _btn("🎧  AUDIO DEVICES", self._open_audio_devices)
         _btn("🧠  MEMORY", self._open_memory_panel)
         # Mark LIX: noticing when the user is away, and keeping conversations to
@@ -3272,6 +3273,11 @@ class MainWindow(QMainWindow):
             return
         self._brief_btn.setText("☀  MORNING BRIEF: ON" if enabled else "☀  MORNING BRIEF: OFF")
         self._brief_btn.setStyleSheet(btn_css("on" if enabled else "off"))
+
+    def _open_api_config(self):
+        from gui.api_config_overlay import ApiConfigOverlay
+        ov = ApiConfigOverlay(parent=self.centralWidget())
+        self._show_popup(ov, getattr(ApiConfigOverlay, "_OW", 560), getattr(ApiConfigOverlay, "_OH", 540))
 
     def _open_customize(self):
         cfg = _read_full_config()

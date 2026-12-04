@@ -336,9 +336,45 @@ def _render_prompt(template: str, values: dict) -> str:
     return out
 
 
+_LIVE_KEY_COOL: dict[str, float] = {}
+_ACTIVE_LIVE_KEY: str = ""
+
+def _get_all_gemini_keys() -> list[str]:
+    try:
+        d = json.loads(API_CONFIG_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    out = []
+    for k in ([d.get("gemini_api_key")] + list(d.get("gemini_api_keys") or [])):
+        k = str(k or "").strip()
+        if k and k not in out:
+            out.append(k)
+    return out
+
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    global _ACTIVE_LIVE_KEY
+    keys = _get_all_gemini_keys()
+    if not keys:
+        return ""
+    now = time.monotonic()
+    for k in keys:
+        if _LIVE_KEY_COOL.get(k, 0.0) <= now:
+            _ACTIVE_LIVE_KEY = k
+            return k
+    _ACTIVE_LIVE_KEY = min(keys, key=lambda k: _LIVE_KEY_COOL.get(k, 0.0))
+    return _ACTIVE_LIVE_KEY
+
+def _rotate_live_key(cool_s: float = 900.0) -> tuple[bool, int, int]:
+    keys = _get_all_gemini_keys()
+    if len(keys) <= 1:
+        return False, 1, len(keys)
+    prev = _ACTIVE_LIVE_KEY
+    if prev:
+        _LIVE_KEY_COOL[prev] = time.monotonic() + cool_s
+    nxt = _get_api_key()
+    if nxt and nxt != prev:
+        return True, keys.index(nxt) + 1, len(keys)
+    return False, 1, len(keys)
 
 
 def _gemini_usable() -> bool:
@@ -3340,6 +3376,12 @@ class JarvisLive:
                         "SYS: Every live model is rate-limited — retrying.")
                     self._conn_backoff = 0 if nxt != live_model else 15
                     if nxt == live_model:
+                        ok, idx, tot = _rotate_live_key(900.0)
+                        if ok:
+                            self._resume_handle = None
+                            self.ui.write_log(f"SYS: Switching to backup Gemini key #{idx}/{tot} - previous key out of quota.")
+                            self._conn_backoff = 0
+                            continue
                         await asyncio.sleep(self._conn_backoff)
                     continue
 
@@ -3375,6 +3417,12 @@ class JarvisLive:
 
                 # Invalid API key — stop hammering the API, prompt re-configuration
                 if "API key not valid" in err_str or "1007" in err_str:
+                    ok, idx, tot = _rotate_live_key(600.0)
+                    if ok:
+                        self._resume_handle = None
+                        self.ui.write_log(f"SYS: Key rejected - switching to backup Gemini key #{idx}/{tot}.")
+                        self._conn_backoff = 0
+                        continue
                     self.ui.write_log("ERR: API key invalid — please re-enter your key.")
                     self.ui.set_state("SLEEPING")
                     self.ui.prompt_reconfig()

@@ -826,9 +826,19 @@ def text(contents, tier: str = FAST, config=None,
     """`call`, reduced to the reply text. `default` when nothing answered."""
     resp = call(contents, tier=tier, config=config,
                 timeout_ms=timeout_ms, key=key)
-    if resp is None:
-        return default
-    return (getattr(resp, "text", None) or "").strip() or default
+    out = (getattr(resp, "text", None) or "").strip() if resp is not None else ""
+    if out:
+        return out
+    if isinstance(contents, str) and contents.strip():
+        try:
+            from core import model_router
+            fb = model_router.call(contents, task=("fast" if tier == FAST else "writing"))
+            if fb and fb.strip():
+                print("[Gemini] Fallback answered via model_router.")
+                return fb.strip()
+        except Exception as e:
+            print(f"[Gemini] model_router fallback skipped: {e}")
+    return default
 
 
 def as_json(contents, tier: str = FAST, config=None,
