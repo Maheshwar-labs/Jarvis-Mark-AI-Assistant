@@ -1086,6 +1086,24 @@ class JarvisLive:
         p = getattr(self, "_presence", None)
         return bool(p and p.away)
 
+
+    def _should_send_monitor_alert(self, alert_key: str, min_gap_s: float = 900.0, dedup_s: float = 900.0) -> bool:
+        now = time.monotonic()
+        last_any = getattr(self, '_last_monitor_alert_any', 0.0)
+        if (now - last_any) < min_gap_s:
+            return False
+        seen = getattr(self, '_seen_monitor_alerts', None)
+        if seen is None:
+            seen = {}
+            self._seen_monitor_alerts = seen
+        for k in [k for k, t in seen.items() if (now - t) > dedup_s]:
+            del seen[k]
+        if alert_key in seen:
+            return False
+        seen[alert_key] = now
+        self._last_monitor_alert_any = now
+        return True
+
     def _hold(self, kind: str, text: str, label: str = "") -> bool:
         """While the user is away: keep `text` for the welcome back and return
         True. Otherwise False, and the caller says it now."""
@@ -1279,6 +1297,8 @@ class JarvisLive:
                 if not self.session:
                     return
                 if self._hold("news", f"News on a watched topic: {alert}", str(alert)[:140]):
+                    continue
+                if not self._should_send_monitor_alert(str(alert)[:160]):
                     continue
                 msg = (
                     f"{alert}\n\n"
@@ -2846,6 +2866,8 @@ class JarvisLive:
                         for alert in alerts:
                             if self._hold("news", f"News on a watched topic: {alert}",
                                           str(alert)[:140]):
+                                continue
+                            if not self._should_send_monitor_alert(str(alert)[:160]):
                                 continue
                             msg = (
                                 f"{alert}\n\n"

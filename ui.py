@@ -420,3 +420,79 @@ class JarvisUI:
     def stop_speaking(self):
         if not self.muted:
             self.set_state("LISTENING")
+
+    def _study_run_qt(self, fn) -> None:
+        from PyQt6.QtCore import QTimer
+        QTimer.singleShot(0, self._win, fn)
+
+    def _study_ensure(self):
+        w = getattr(self, "_study_win", None)
+        if w is not None:
+            return w, self._study_canvas
+        from PyQt6.QtWidgets import QWidget, QVBoxLayout
+        from core.study_canvas import StudyCanvas
+        w = QWidget()
+        w.setWindowTitle("JARVIS Study Station")
+        w.resize(1100, 720)
+        w.setStyleSheet("background:#0b1020; color:#e6eef8;")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        canvas = StudyCanvas(w)
+        lay.addWidget(canvas)
+        canvas.ensure_loaded()
+        self._study_win = w
+        self._study_canvas = canvas
+        return w, canvas
+
+    def get_notepad_text(self) -> str:
+        return getattr(self, "_notepad_text_cached", "")
+
+    def set_study_mode(self, on: bool, notify_voice: bool = False) -> None:
+        try:
+            from core import study_guard
+            study_guard.set_study_active(bool(on))
+        except Exception:
+            pass
+        def _do():
+            w, _ = self._study_ensure()
+            if on:
+                w.show(); w.raise_(); w.activateWindow()
+            else:
+                w.hide()
+        self._study_run_qt(_do)
+
+    def _study_post(self, kind: str, **kw) -> None:
+        def _do():
+            w, c = self._study_ensure()
+            if kind != "clear":
+                w.show(); w.raise_()
+            m = {"solution": lambda: c.show_solution(kw.get("title",""), kw.get("markdown",""), kw.get("subject",""), kw.get("reveal","steps")), "quiz": lambda: c.show_quiz(kw.get("title",""), kw.get("questions",[]), kw.get("subject","")), "flashcards": lambda: c.show_flashcards(kw.get("title",""), kw.get("cards",[]), kw.get("subject","")), "mindmap": lambda: c.show_mindmap(kw.get("title",""), kw.get("tree",{}), kw.get("subject","")), "status": lambda: c.show_status(kw.get("text","")), "next": lambda: c.next_step(), "prev": lambda: c.prev_step(), "restore": lambda: c.restore(kw.get("target","")), "clear": lambda: c.clear()}.get(kind)
+            if m: m()
+        self._study_run_qt(_do)
+
+    def study_solution(self, title: str, markdown: str, subject: str = "", reveal: str = "steps") -> None:
+        self._study_post("solution", title=title, markdown=markdown, subject=subject, reveal=reveal)
+
+    def study_quiz(self, title: str, questions: list, subject: str = "") -> None:
+        self._study_post("quiz", title=title, questions=questions or [], subject=subject)
+
+    def study_flashcards(self, title: str, cards: list, subject: str = "") -> None:
+        self._study_post("flashcards", title=title, cards=cards or [], subject=subject)
+
+    def study_mindmap(self, title: str, tree: dict, subject: str = "") -> None:
+        self._study_post("mindmap", title=title, tree=tree or {}, subject=subject)
+
+    def study_status(self, text: str) -> None:
+        self._study_post("status", text=text)
+
+    def study_next(self) -> None:
+        self._study_post("next")
+
+    def study_prev(self) -> None:
+        self._study_post("prev")
+
+    def study_restore(self, target: str = "") -> None:
+        self._study_post("restore", target=target)
+
+    def study_clear(self) -> None:
+        self._study_post("clear")

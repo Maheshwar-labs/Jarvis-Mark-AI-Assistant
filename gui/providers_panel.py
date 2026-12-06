@@ -188,6 +188,40 @@ class ProvidersOverlay(_HudOverlay):
         cards.addWidget(self._card_local)
         outer.addLayout(cards)
 
+        # ── Gemini Multi-Key Pool (15-20 Keys) ─────────────────────────────
+        from PyQt6.QtWidgets import QPlainTextEdit
+        from memory.config_manager import get_gemini_keys, save_gemini_keys
+        gk_box = QFrame()
+        gk_box.setStyleSheet(f"QFrame {{ background: rgba(15,24,42,0.85); border: 1px solid {C.BORDER}; border-radius: 8px; }}")
+        gk_lay = QVBoxLayout(gk_box)
+        gk_lay.setContentsMargins(12, 10, 12, 10)
+        gk_lay.setSpacing(6)
+        gk_hdr = QHBoxLayout()
+        gk_title = QLabel("🔑  GEMINI MULTI-KEY POOL (15-20 KEYS)")
+        gk_title.setFont(hud_font(9, QFont.Weight.Bold))
+        gk_title.setStyleSheet(f"color: {C.PRI}; border: none; background: transparent;")
+        self._gk_count = QLabel(f"Active: {len(get_gemini_keys())} key(s)")
+        self._gk_count.setFont(hud_font(8))
+        self._gk_count.setStyleSheet(f"color: {C.TEXT_DIM}; border: none; background: transparent;")
+        gk_hdr.addWidget(gk_title); gk_hdr.addStretch(); gk_hdr.addWidget(self._gk_count)
+        gk_lay.addLayout(gk_hdr)
+        self._gk_edit = QPlainTextEdit()
+        self._gk_edit.setPlaceholderText("Paste 15-20 Gemini API keys here (one per line or comma-separated)...")
+        self._gk_edit.setPlainText(chr(10).join(get_gemini_keys()))
+        self._gk_edit.setFixedHeight(78)
+        self._gk_edit.setStyleSheet(f"QPlainTextEdit {{ background: rgba(8,14,26,0.95); color: {C.TEXT}; border: 1px solid {C.BORDER}; border-radius: 6px; padding: 6px; font-family: Consolas; font-size: 11px; }}")
+        gk_lay.addWidget(self._gk_edit)
+        gk_btn = QPushButton("SAVE GEMINI KEYS")
+        gk_btn.setFixedHeight(28)
+        gk_btn.setStyleSheet(f"QPushButton {{ background: rgba(0,210,255,0.16); color: {C.PRI}; border: 1px solid {C.PRI}; border-radius: 6px; font-weight: bold; }}")
+        def _on_save_gk():
+            saved = save_gemini_keys(self._gk_edit.toPlainText())
+            self._gk_edit.setPlainText(chr(10).join(saved))
+            self._gk_count.setText(f"Saved: {len(saved)} key(s) ✓")
+        gk_btn.clicked.connect(_on_save_gk)
+        gk_lay.addWidget(gk_btn)
+        outer.addWidget(gk_box)
+
         # ── Body ────────────────────────────────────────────────────────────
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)

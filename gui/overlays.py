@@ -772,6 +772,22 @@ class AudioDeviceOverlay(_HudOverlay):
     _test_result = pyqtSignal(str, bool)   # sentence, was it good
 
     _OW = 460
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = ev.globalPosition().toPoint() - self.frameGeometry().topLeft()
+            ev.accept()
+        super().mousePressEvent(ev)
+
+    def mouseMoveEvent(self, ev):
+        if getattr(self, "_drag_pos", None) is not None and (ev.buttons() & Qt.MouseButton.LeftButton):
+            self.move(ev.globalPosition().toPoint() - self._drag_pos)
+            ev.accept()
+        super().mouseMoveEvent(ev)
+
+    def mouseReleaseEvent(self, ev):
+        self._drag_pos = None
+        super().mouseReleaseEvent(ev)
+
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1454,7 +1470,13 @@ class PluginSettingsOverlay(QWidget):
         root.setContentsMargins(22, 16, 22, 16)
         root.setSpacing(8)
 
-        root.addWidget(self._lbl("⚙  PLUGIN SETTINGS", 12, True))
+        hdr = QHBoxLayout(); hdr.setContentsMargins(0, 0, 0, 0)
+        hdr.addWidget(self._lbl("⚙  PLUGIN SETTINGS  (drag to move)", 12, True), 1)
+        cls_btn = QPushButton("✕"); cls_btn.setFixedSize(26, 26); cls_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        cls_btn.setStyleSheet(f"QPushButton {{ background: transparent; color: {C.TEXT_DIM}; border: 1px solid {C.BORDER}; font-weight: bold; }} QPushButton:hover {{ color: #ff5555; border-color: #ff5555; }}")
+        cls_btn.clicked.connect(self.close); hdr.addWidget(cls_btn)
+        root.addLayout(hdr)
+        self._drag_pos = None
         sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
         sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
         root.addWidget(sep)

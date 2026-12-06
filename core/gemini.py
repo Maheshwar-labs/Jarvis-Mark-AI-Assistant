@@ -375,6 +375,27 @@ def _cooling(model: str) -> bool:
         return False
 
 
+_KEY_IDX = 0
+def api_keys_pool() -> list[str]:
+    try:
+        from memory.config_manager import get_gemini_keys
+        ks = get_gemini_keys()
+        if ks:
+            return ks
+    except Exception:
+        pass
+    k = api_key()
+    return [k] if k else []
+
+def next_api_key() -> str:
+    global _KEY_IDX
+    ks = api_keys_pool()
+    if not ks:
+        return ''
+    k = ks[_KEY_IDX % len(ks)]
+    _KEY_IDX += 1
+    return k
+
 def api_key(refresh: bool = False) -> str:
     """The Gemini key from config/api_keys.json. Cached; never raises."""
     global _cached_key
@@ -401,7 +422,7 @@ def client(timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = ""):
     from google import genai
     from google.genai import types as gtypes
 
-    key = key or api_key()
+    key = key or next_api_key()
     if not key:
         raise RuntimeError("no Gemini API key is configured")
     return genai.Client(

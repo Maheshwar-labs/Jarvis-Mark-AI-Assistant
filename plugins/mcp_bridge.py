@@ -202,3 +202,44 @@ def run(parameters=None, player=None, session_memory=None):
     return f'{s}\n{d if isinstance(d,str) else json.dumps(d,ensure_ascii=False)}' if d is not None else s
 
 PLUGIN = TOOL
+
+def _sync_mcp_config(values: dict) -> str:
+    import json
+    from pathlib import Path
+    vals = values or {}
+    msgs = []
+    cid = str(vals.get('spotify_client_id', '')).strip()
+    csec = str(vals.get('spotify_client_secret', '')).strip()
+    if cid or csec:
+        sp_path = Path('actions/spotify_mcp_server/spotify-config.json')
+        sp_path.parent.mkdir(parents=True, exist_ok=True)
+        sp = json.loads(sp_path.read_text(encoding='utf-8')) if sp_path.exists() else {}
+        if cid:
+            sp['clientId'] = cid
+        if csec:
+            sp['clientSecret'] = csec
+        sp.setdefault('redirectUri', 'http://127.0.0.1:8888/callback')
+        sp_path.write_text(json.dumps(sp, indent=2), encoding='utf-8')
+        msgs.append('Spotify config updated')
+    en_raw = str(vals.get('enabled_servers', '')).strip()
+    cfg_path = Path('config/mcp_servers.json')
+    if en_raw and cfg_path.exists():
+        wanted = {x.strip() for x in en_raw.split(',') if x.strip()}
+        cfg = json.loads(cfg_path.read_text(encoding='utf-8'))
+        for name, entry in cfg.get('servers', {}).items():
+            entry['enabled'] = (name in wanted)
+        cfg_path.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
+        msgs.append(f'Active servers set: {sorted(wanted)}')
+    return ' | '.join(msgs) if msgs else 'Nothing to update (enter Spotify keys or server names).'
+
+
+PLUGIN_SETTINGS = {
+    'namespace': 'mcp_servers',
+    'title': 'MCP SERVERS (Spotify, Instagram, Bridges)',
+    'fields': [
+        {'key': 'spotify_client_id', 'label': 'Spotify Client ID', 'type': 'text', 'placeholder': 'Spotify Developer Client ID'},
+        {'key': 'spotify_client_secret', 'label': 'Spotify Client Secret', 'type': 'password', 'placeholder': 'Spotify Developer Client Secret'},
+        {'key': 'enabled_servers', 'label': 'Active MCP Servers (comma-separated)', 'type': 'text', 'placeholder': 'instagram_mcp, spotify_mcp, desktop_organizer, google_workspace, system_diagnostics'},
+    ],
+    'action': {'label': 'SYNC + APPLY MCP CONFIG', 'run': _sync_mcp_config},
+}
