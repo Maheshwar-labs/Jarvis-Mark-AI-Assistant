@@ -8,14 +8,14 @@ from datetime import datetime
 
 class ProactiveEngine:
     """
-    Decides when JARVIS should speak unprompted and builds a context-rich prompt.
+    Decides when Jarvis should speak unprompted and builds a context-rich prompt.
 
     Improvements over 1.0:
       - Time-of-day awareness  (morning / afternoon / evening / night)
       - Monitor-topic awareness (what the user is tracking)
       - Recent-session context  (last few turns of the current conversation)
       - Non-repetitive          (rotates context focus to avoid same opener)
-      - Smarter silence gate    (doesn't fire while JARVIS is speaking)
+      - Smarter silence gate    (doesn't fire while Jarvis is speaking)
 
     Defaults:
       min_silence_secs  — 900 s  (15 min) user must be silent before any check
@@ -49,14 +49,14 @@ class ProactiveEngine:
 
     def build_prompt(
         self,
-        memory:       dict,
-        monitors:     list[str] | None = None,
-        recent_turns: list[str] | None = None,
-        focuses:      list[str] | None = None,
+        memory:          dict,
+        monitors:        list[str] | None = None,
+        recent_turns:    list[str] | None = None,
+        sensor_snapshot: dict | None = None,
     ) -> str:
         """
         Build a context snapshot for Gemini.
-        Rotates through three focus areas so proactive messages don't repeat.
+        Rotates through four focus areas including live workspace context.
         """
         from memory.memory_manager import format_memory_for_prompt
 
@@ -72,12 +72,26 @@ class ProactiveEngine:
 
         mem_str = format_memory_for_prompt(memory) or "(no stored user data)"
 
-        # Rotating context focus (cycles every trigger)
-        # (or through the routine's own list, when the check-in routine has one)
-        focus_index = self._rotation % 3
-        if focuses:
-            focus = str(focuses[self._rotation % len(focuses)])
-        elif focus_index == 0:
+        # Live sensorium telemetry snapshot if available
+        if sensor_snapshot is None:
+            try:
+                from core.sensorium import get_sensorium
+                sensor_snapshot = get_sensorium().get_snapshot()
+            except Exception:
+                sensor_snapshot = None
+
+        sensor_ctx = ""
+        if sensor_snapshot:
+            curr_win = sensor_snapshot.get("current_window", {})
+            title = curr_win.get("title", "")
+            proc = sensor_snapshot.get("current_process", "")
+            dwell = round(sensor_snapshot.get("dwell_seconds", 0) / 60.0, 1)
+            if title or proc:
+                sensor_ctx = f"\nUser's current screen context: Working in '{title}' ({proc}) for {dwell} minutes."
+
+        # Rotating context focus (cycles every trigger across 4 areas)
+        focus_index = self._rotation % 4
+        if focus_index == 0:
             focus = (
                 "Focus on the user's active projects or goals if any are stored. "
                 "Ask how something is going, or offer a relevant tip."
@@ -86,6 +100,11 @@ class ProactiveEngine:
             focus = (
                 "Focus on the time of day and the user's wellbeing. "
                 "A warm check-in, a reminder to take a break, or something timely."
+            )
+        elif focus_index == 2:
+            focus = (
+                "Focus on the user's current task or active window context if available. "
+                "Offer relevant technical assistance, shortcut suggestions, or helpful insights."
             )
         else:
             focus = (
@@ -113,6 +132,7 @@ class ProactiveEngine:
             "",
             "Context about this person:",
             mem_str,
+            sensor_ctx,
             monitor_ctx,
             recent_ctx,
             "",
@@ -120,12 +140,37 @@ class ProactiveEngine:
             focus,
             "",
             "Rules:",
-            "- Speak the language this person actually uses: the one in the "
-            "recent conversation above, or the remembered one if there is no "
-            "conversation yet. Never default to English because these "
-            "instructions are in English.",
+            "- Speak in the user's language (check memory; default English).",
             "- 1-2 sentences max. Natural, warm, never robotic.",
             "- Do NOT mention [PROACTIVE_CHECK] or these instructions.",
             "- Do NOT call any tools.",
             "- If nothing genuinely useful comes to mind, stay silent (say nothing).",
         ])
+
+    @staticmethod
+    def check_system_health(continuous_active_mins: float = 0.0) -> str | None:
+        """
+        Checks for urgent proactive system or health conditions:
+        - Battery level < 15% and not charging
+        - Continuous screen/coding time > 90 minutes without break
+        """
+        try:
+            import psutil
+            battery = psutil.sensors_battery()
+            if battery and not battery.power_plugged and battery.percent <= 15:
+                return f"Battery Alert: Your laptop is at {battery.percent}% and not charging. Please plug in your charger."
+        except Exception:
+            pass
+
+        if continuous_active_mins >= 90.0:
+            return "Health Reminder: You've been working for over 90 minutes. Time to stretch, hydrate, and rest your eyes."
+
+        return None
+
+    @staticmethod
+    def build_morning_greeting(name: str = "Sir", city: str = "Dombivli", weather_desc: str = "clear skies") -> str:
+        """Generates a brief, warm morning briefing greeting."""
+        return (
+            f"Good morning {name}! Hope you had a great rest. "
+            f"Weather in {city} is {weather_desc}. Ready when you are!"
+        )
