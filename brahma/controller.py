@@ -69,6 +69,26 @@ class BrahmaNeuralController:
                     break
         return tx, ty, hovered
 
+    def trigger_radial_action(self, direction: str | None) -> dict | None:
+        if not direction or not hasattr(self, 'radial') or self.radial is None:
+            return None
+        action = self.radial.actions.get(direction) if hasattr(self.radial, 'actions') else None
+        if not action:
+            return {'direction': direction, 'executed': False}
+        hotkey = action.get('hotkey') if isinstance(action, dict) else getattr(action, 'hotkey', None)
+        label = action.get('label') if isinstance(action, dict) else getattr(action, 'label', direction)
+        ran = False
+        if hotkey and not getattr(self, 'dry_run', True):
+            try:
+                import pyautogui
+                keys = [k.strip() for k in str(hotkey).split('+') if k.strip()]
+                if keys:
+                    pyautogui.hotkey(*keys)
+                    ran = True
+            except Exception:
+                ran = False
+        return {'direction': direction, 'label': label, 'hotkey': hotkey, 'executed': ran}
+
     def shutdown(self) -> None:
         for ev, _ in self.fsm.on_hand_lost():
             if ev == "drag_end":
