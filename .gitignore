@@ -123,3 +123,4 @@ config/channels.json
 config/identity.json
 config/mcp_servers.json
 _junk_cmd/
+!demo.mp4
