@@ -50,6 +50,25 @@ class BrahmaNeuralController:
     def close_radial_menu(self) -> None:
         self.radial.close()
 
+    def step_air_pointer(self, x: float, y: float, magnetic: bool = True, radial_active: bool = False) -> tuple[float, float, str | None]:
+        tx, ty = float(x), float(y)
+        if magnetic and hasattr(self, 'magnet') and self.magnet is not None:
+            for fn_name in ('apply_magnetic_snap', 'snap', 'apply_snap', 'snap_point', 'resolve'):
+                fn = getattr(self.magnet, fn_name, None)
+                if callable(fn):
+                    res = fn(tx, ty)
+                    if isinstance(res, (tuple, list)) and len(res) >= 2:
+                        tx, ty = float(res[0]), float(res[1])
+                    break
+        hovered = None
+        if radial_active and hasattr(self, 'radial') and self.radial is not None:
+            for r_name in ('resolve_direction', 'update_hover', 'resolve'):
+                r_fn = getattr(self.radial, r_name, None)
+                if callable(r_fn):
+                    hovered = r_fn(tx, ty)
+                    break
+        return tx, ty, hovered
+
     def shutdown(self) -> None:
         for ev, _ in self.fsm.on_hand_lost():
             if ev == "drag_end":
