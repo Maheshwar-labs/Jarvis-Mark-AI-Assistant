@@ -725,22 +725,50 @@ class GestureCameraPreview(QFrame):
 
         gesture = estimate_gesture_state(landmarks, tracker=self._gesture_tracker)
         two_hand_action = estimate_two_hand_zoom(hands_landmarks, tracker=self._gesture_tracker)
-        if not gesture.get("hand_detected"):
-            # Do not resume from a stale cursor position after hand loss.
-            self._smoothed_cursor = None
-            self._last_screen_pos = None
-        if two_hand_action:
-            self._handle_air_action(two_hand_action)
-        if gesture.get("action") and not (
-            len(hands_landmarks) > 1 and gesture.get("action") == "play_pause"
-        ):
-            self._handle_air_action(gesture["action"])
-        if gesture.get("cursor"):
-            norm = self._calibrate_and_smooth_cursor(gesture["cursor"])
-            self._move_cursor(norm)
-        if gesture.get("pinch_triggered"):
-            self._trigger_click()
-        self._prev_pinch = bool(gesture.get("pinch", False))
+        world_lm = None
+        try:
+            _res = locals().get("results")
+            _hwl = getattr(_res, "hand_world_landmarks", None)
+            if _hwl:
+                world_lm = [(pt.x, pt.y, pt.z) for pt in _hwl[0]]
+            else:
+                _mhwl = getattr(_res, "multi_hand_world_landmarks", None)
+                if _mhwl:
+                    world_lm = [(pt.x, pt.y, pt.z) for pt in _mhwl[0].landmark]
+        except Exception:
+            world_lm = None
+
+        ctrl = self._get_neural_ctrl()
+        if ctrl is not None:
+            ctrl.set_invert_x(bool(getattr(self, "_invert_cursor_x", True)))
+            out, pill = ctrl.process(landmarks, world_landmarks=world_lm, confidence=confidence)
+            if pill:
+                self._show_gesture_toast(f"⚡ JARVIS Air: {pill}")
+            if out.paused:
+                gesture["gesture_name"] = "Paused (Fist)"
+            elif out.state != "HOVER":
+                gesture["gesture_name"] = out.state.replace("_", " ").title()
+            if not out.paused and out.state == "HOVER":
+                if two_hand_action:
+                    self._handle_air_action(two_hand_action)
+                _act = gesture.get("action")
+                if _act and _act not in ("volume_up", "volume_down") and not (len(hands_landmarks) > 1 and _act == "play_pause"):
+                    self._handle_air_action(_act)
+            self._prev_pinch = out.state in ("PINCH_ARMED", "DRAG", "WRIST_DIAL")
+        else:
+            if not gesture.get("hand_detected"):
+                self._smoothed_cursor = None
+                self._last_screen_pos = None
+            if two_hand_action:
+                self._handle_air_action(two_hand_action)
+            if gesture.get("action") and not (len(hands_landmarks) > 1 and gesture.get("action") == "play_pause"):
+                self._handle_air_action(gesture["action"])
+            if gesture.get("cursor"):
+                norm = self._calibrate_and_smooth_cursor(gesture["cursor"])
+                self._move_cursor(norm)
+            if gesture.get("pinch_triggered"):
+                self._trigger_click()
+            self._prev_pinch = bool(gesture.get("pinch", False))
 
         self._render_hand(landmarks, gesture, confidence)
 
@@ -925,54 +953,181 @@ class GestureCameraPreview(QFrame):
         except Exception:
             pass
 
+    def _get_neural_ctrl(self):
+        if not hasattr(self, "_neural_ctrl"):
+            try:
+                from brahma.controller import BrahmaNeuralController
+                self._neural_ctrl = BrahmaNeuralController(use_reticle=True)
+            except Exception as exc:
+                print(f"[JARVIS] Fallback to legacy gestures: {exc}")
+                self._neural_ctrl = None
+        return self._neural_ctrl
+
+    def _neural_shutdown(self):
+        ctrl = getattr(self, "_neural_ctrl", None)
+        if ctrl is not None:
+            ctrl.shutdown()
+
     def _toggle_camera(self):
         if self._cap is None:
             self._start_camera()
         else:
             self._stop_camera()
 
+from PyQt6.QtCore import QEvent as _QEvent
+from PyQt6.QtWidgets import QMenu as _QMenu
+import json as _json
+from pathlib import Path as _Path
+
+_GESTURE_POS_FILE = _Path(__file__).resolve().parent.parent / "config" / "gesture_card_pos.json"
+
 class FloatingGestureCard(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._drag_origin = self._card_origin = None
+        self._drag_moved = False
+        self._tracking_on = False
+        self._headless = False
+        self._saved_pos = self._load_saved_pos()
         self.lay = QVBoxLayout(self)
         self.lay.setContentsMargins(0, 0, 0, 0)
         self.lay.setSpacing(8)
-        
-        self.btn = QPushButton("🖐 Gestures")
-        self.btn.setFixedSize(100, 36)
-        self.btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn.setStyleSheet(
-            "QPushButton { background: #0c0e12; color: #ffffff; border: 1px solid rgba(0, 229, 255, 0.20); border-radius: 8px; font-weight: bold; }"
-            "QPushButton:hover { color: #00e5ff; border: 1px solid #00e5ff; }"
-        )
+        self.btn = QPushButton("\U0001f590 Gestures")
+        self.btn.setFixedSize(116, 36)
+        self.btn.setCursor(Qt.CursorShape.OpenHandCursor)
+        self.btn.setToolTip("Click: Start/Stop | Hold & Drag: Move | Right-click: JARVIS Air Menu")
+        self._s_idle = "QPushButton { background: #0c0e12; color: #fff; border: 1px solid rgba(0,229,255,0.25); border-radius: 8px; font-weight: bold; } QPushButton:hover { color: #00e5ff; border: 1px solid #00e5ff; }"
+        self._s_on = "QPushButton { background: rgba(0,229,255,0.18); color: #00e5ff; border: 1px solid #00e5ff; border-radius: 8px; font-weight: bold; } QPushButton:hover { background: rgba(0,229,255,0.28); }"
+        self.btn.setStyleSheet(self._s_idle)
         self.btn.clicked.connect(self.toggle_preview)
-        
+        self.btn.installEventFilter(self)
         btn_lay = QHBoxLayout()
         btn_lay.addStretch(1)
         btn_lay.addWidget(self.btn)
         self.lay.addLayout(btn_lay)
-        
         self.preview = GestureCameraPreview()
         self.preview.setFixedSize(280, 210)
         self.preview.hide()
-        
         self.lay.addWidget(self.preview)
-        
+
+    def _load_saved_pos(self):
+        try:
+            if _GESTURE_POS_FILE.exists():
+                d = _json.loads(_GESTURE_POS_FILE.read_text(encoding="utf-8"))
+                return (int(d["x"]), int(d["y"]))
+        except Exception:
+            pass
+        return None
+
+    def _save_pos(self, x: int, y: int) -> None:
+        self._saved_pos = (int(x), int(y))
+        try:
+            _GESTURE_POS_FILE.parent.mkdir(parents=True, exist_ok=True)
+            _GESTURE_POS_FILE.write_text(_json.dumps({"x": int(x), "y": int(y)}), encoding="utf-8")
+        except Exception:
+            pass
+
+    def reset_position(self) -> None:
+        self._saved_pos = None
+        try:
+            _GESTURE_POS_FILE.unlink(missing_ok=True)
+        except Exception:
+            pass
+        if self.window() and hasattr(self.window(), "resizeEvent"):
+            self.window().resizeEvent(None)
+
+    def reposition(self, parent_widget, right_panel_w: int = 0) -> None:
+        self.adjustSize()
+        gw, gh = self.width(), self.height()
+        pw, ph = parent_widget.width(), parent_widget.height()
+        x, y = self._saved_pos if self._saved_pos is not None else (max(12, pw - right_panel_w - gw - 22), 18)
+        self.setGeometry(max(6, min(x, max(6, pw - gw - 6))), max(6, min(y, max(6, ph - gh - 6))), gw, gh)
+        self.raise_()
+
+    def _open_menu(self, global_pos) -> None:
+        menu = _QMenu(self)
+        menu.setStyleSheet("QMenu { background: #0d1117; color: #e6f7ff; border: 1px solid #00e5ff; } QMenu::item:selected { background: rgba(0,229,255,0.22); }")
+        ctrl = self.preview._get_neural_ctrl()
+        mode_lbl = ctrl.cfg.pointer_mode.title() if ctrl else "Legacy"
+        a_head = menu.addAction(f"{'Show' if self._headless else 'Hide'} Camera Box (Headless)")
+        a_mode = menu.addAction(f"Pointer Mode: {mode_lbl} (Switch)")
+        a_undo = menu.addAction("Undo Last Air Action")
+        a_tune1 = menu.addAction("Self-Tune: Fewer Misclicks")
+        a_tune2 = menu.addAction("Self-Tune: Faster Response")
+        menu.addSeparator()
+        a_rst = menu.addAction("Reset Button Position")
+        chosen = menu.exec(global_pos)
+        if chosen is None:
+            return
+        if chosen == a_head:
+            self._headless = not self._headless
+            if self._tracking_on:
+                self.preview.setVisible(not self._headless)
+                self.btn.setText("\U0001f590 Air ON" if self._headless else "\U0001f590 Gestures")
+                self.adjustSize()
+                if self.window() and hasattr(self.window(), "resizeEvent"):
+                    self.window().resizeEvent(None)
+        elif chosen == a_mode and ctrl is not None:
+            m = ctrl.toggle_pointer_mode()
+            self.preview._show_gesture_toast(f"Mode: {m.title()}")
+        elif chosen == a_undo and ctrl is not None:
+            self.preview._show_gesture_toast(ctrl.undo_last())
+        elif chosen == a_tune1 and ctrl is not None:
+            ctrl.cfg.self_tune("misclick")
+            self.preview._show_gesture_toast("Tuned: higher precision")
+        elif chosen == a_tune2 and ctrl is not None:
+            ctrl.cfg.self_tune("laggy")
+            self.preview._show_gesture_toast("Tuned: faster response")
+        elif chosen == a_rst:
+            self.reset_position()
+
+    def eventFilter(self, obj, ev):
+        if obj is self.btn:
+            t = ev.type()
+            if t == _QEvent.Type.MouseButtonPress:
+                if ev.button() == Qt.MouseButton.RightButton:
+                    self._open_menu(ev.globalPosition().toPoint())
+                    return True
+                if ev.button() == Qt.MouseButton.LeftButton:
+                    self._drag_origin, self._card_origin, self._drag_moved = ev.globalPosition().toPoint(), self.pos(), False
+                    self.btn.setCursor(Qt.CursorShape.ClosedHandCursor)
+            elif t == _QEvent.Type.MouseMove and self._drag_origin is not None and (ev.buttons() & Qt.MouseButton.LeftButton):
+                delta = ev.globalPosition().toPoint() - self._drag_origin
+                if self._drag_moved or delta.manhattanLength() >= 6:
+                    self._drag_moved = True
+                    par = self.parentWidget()
+                    nx, ny = self._card_origin.x() + delta.x(), self._card_origin.y() + delta.y()
+                    if par is not None:
+                        nx = max(6, min(nx, max(6, par.width() - self.width() - 6)))
+                        ny = max(6, min(ny, max(6, par.height() - self.height() - 6)))
+                    self.move(nx, ny)
+                    self.raise_()
+                    return True
+            elif t == _QEvent.Type.MouseButtonRelease and ev.button() == Qt.MouseButton.LeftButton:
+                self.btn.setCursor(Qt.CursorShape.OpenHandCursor)
+                was_drag = self._drag_moved
+                self._drag_origin = self._card_origin = None
+                self._drag_moved = False
+                if was_drag:
+                    self.btn.setDown(False)
+                    self._save_pos(self.x(), self.y())
+                    return True
+        return super().eventFilter(obj, ev)
+
     def toggle_preview(self):
-        if self.preview.isVisible():
+        if self._tracking_on:
+            self._tracking_on = False
             self.preview.hide()
             self.preview._stop_camera()
-            self.btn.setStyleSheet(
-                "QPushButton { background: #0c0e12; color: #ffffff; border: 1px solid rgba(0, 229, 255, 0.20); border-radius: 8px; font-weight: bold; }"
-                "QPushButton:hover { color: #00e5ff; border: 1px solid #00e5ff; }"
-            )
+            self.preview._neural_shutdown()
+            self.btn.setText("\U0001f590 Gestures")
+            self.btn.setStyleSheet(self._s_idle)
         else:
-            self.preview.show()
+            self._tracking_on = True
+            self.preview.setVisible(not self._headless)
             self.preview._start_camera()
-            self.btn.setStyleSheet(
-                "QPushButton { background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid #00e5ff; border-radius: 8px; font-weight: bold; }"
-                "QPushButton:hover { background: rgba(0, 229, 255, 0.25); }"
-            )
+            self.btn.setText("\U0001f590 Air ON" if self._headless else "\U0001f590 Gestures")
+            self.btn.setStyleSheet(self._s_on)
         self.adjustSize()
-        if self.window() and hasattr(self.window(), 'resizeEvent'):
+        if self.window() and hasattr(self.window(), "resizeEvent"):
             self.window().resizeEvent(None)

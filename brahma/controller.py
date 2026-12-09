@@ -1,0 +1,87 @@
+from __future__ import annotations
+import time
+from brahma.core.config import NeuralAirConfig
+from brahma.fusion.pointer_fsm import NeuralPointerFSM, PointerOutput
+from brahma.io.inject import WinInputInjector
+
+class BrahmaNeuralController:
+    """High-level runtime connecting NeuralPointerFSM, SendInput, Undo Stack & Stark Reticle."""
+
+    def __init__(self, use_reticle: bool = True, dry_run: bool = False):
+        self.cfg = NeuralAirConfig.load()
+        self.injector = WinInputInjector(dry_run=dry_run)
+        self.fsm = NeuralPointerFSM(self.cfg, self.injector.screen_w, self.injector.screen_h)
+        self._had_hand = False
+        self.reticle = None
+        if use_reticle:
+            try:
+                from brahma.hud.reticle import StarkCursorReticle
+                self.reticle = StarkCursorReticle()
+            except Exception as exc:
+                print(f"[JARVIS] Reticle unavailable: {exc}")
+
+    def sync_to_os_cursor(self) -> None:
+        self.fsm.sync_cursor(*self.injector.get_cursor_pos())
+
+    def set_invert_x(self, val: bool) -> None:
+        self.cfg.invert_x = bool(val)
+
+    def toggle_pointer_mode(self) -> str:
+        self.cfg.pointer_mode = "absolute" if self.cfg.pointer_mode == "relative" else "relative"
+        self.cfg.save()
+        self.sync_to_os_cursor()
+        return self.cfg.pointer_mode
+
+    def undo_last(self) -> str:
+        return self.injector.undo_last()
+
+    def shutdown(self) -> None:
+        for ev, _ in self.fsm.on_hand_lost():
+            if ev == "drag_end":
+                self.injector.left_up()
+        self._had_hand = False
+        if self.reticle is not None:
+            self.reticle.hide_reticle()
+
+    def process(self, landmarks, world_landmarks=None, confidence: float = 0.9, away_blocked: bool = False) -> tuple[PointerOutput, str]:
+        now = time.perf_counter()
+        has_hand = bool(landmarks and len(landmarks) >= 21 and not away_blocked)
+        if has_hand and not self._had_hand:
+            self.sync_to_os_cursor()
+        self._had_hand = has_hand
+
+        out = self.fsm.step(landmarks, now, world_landmarks=world_landmarks, det_confidence=confidence, away_blocked=away_blocked)
+        pill = ""
+        for ev, data in out.events:
+            if ev == "move":
+                self.injector.move_abs(data["x"], data["y"])
+            elif ev == "left_click":
+                self.injector.left_click(data["x"], data["y"])
+                pill = "CLICK"
+            elif ev == "double_click":
+                self.injector.double_click(data["x"], data["y"])
+                pill = "DOUBLE CLICK"
+            elif ev == "right_click":
+                self.injector.right_click(data["x"], data["y"])
+                pill = "RIGHT CLICK"
+            elif ev == "drag_start":
+                self.injector.left_down(data["x"], data["y"])
+                pill = "DRAG"
+            elif ev == "drag_end":
+                self.injector.left_up()
+                pill = "DROP"
+            elif ev == "dial_start":
+                pill = "VOL DIAL"
+            elif ev == "dial_step":
+                st = int(data["steps"])
+                self.injector.volume_step(st)
+                pill = f"VOL {'+' if st > 0 else ''}{st}"
+            elif ev == "clutch_toggle":
+                pill = "PAUSED" if data["paused"] else "ACTIVE"
+
+        if self.reticle is not None:
+            if has_hand:
+                self.reticle.update_state(out.cursor_x, out.cursor_y, out.state, out.analog_pinch, pill=pill)
+            elif pill:
+                self.reticle.update_state(out.cursor_x, out.cursor_y, out.state, 0.0, pill=pill)
+        return out, pill
