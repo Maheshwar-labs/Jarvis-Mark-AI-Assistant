@@ -39,6 +39,9 @@ class NeuralAirConfig:
     max_hand_scale: float = 0.65
     headless_tracking: bool = False
     target_inference_hz: int = 18
+    magnet_enabled: bool = True
+    magnet_radius_px: float = 42.0
+    magnet_strength: float = 0.28
 
     @classmethod
     def load(cls, path: Path = CONFIG_PATH) -> "NeuralAirConfig":
