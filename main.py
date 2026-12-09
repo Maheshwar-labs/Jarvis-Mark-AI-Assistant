@@ -336,45 +336,9 @@ def _render_prompt(template: str, values: dict) -> str:
     return out
 
 
-_LIVE_KEY_COOL: dict[str, float] = {}
-_ACTIVE_LIVE_KEY: str = ""
-
-def _get_all_gemini_keys() -> list[str]:
-    try:
-        d = json.loads(API_CONFIG_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return []
-    out = []
-    for k in ([d.get("gemini_api_key")] + list(d.get("gemini_api_keys") or [])):
-        k = str(k or "").strip()
-        if k and k not in out:
-            out.append(k)
-    return out
-
 def _get_api_key() -> str:
-    global _ACTIVE_LIVE_KEY
-    keys = _get_all_gemini_keys()
-    if not keys:
-        return ""
-    now = time.monotonic()
-    for k in keys:
-        if _LIVE_KEY_COOL.get(k, 0.0) <= now:
-            _ACTIVE_LIVE_KEY = k
-            return k
-    _ACTIVE_LIVE_KEY = min(keys, key=lambda k: _LIVE_KEY_COOL.get(k, 0.0))
-    return _ACTIVE_LIVE_KEY
-
-def _rotate_live_key(cool_s: float = 900.0) -> tuple[bool, int, int]:
-    keys = _get_all_gemini_keys()
-    if len(keys) <= 1:
-        return False, 1, len(keys)
-    prev = _ACTIVE_LIVE_KEY
-    if prev:
-        _LIVE_KEY_COOL[prev] = time.monotonic() + cool_s
-    nxt = _get_api_key()
-    if nxt and nxt != prev:
-        return True, keys.index(nxt) + 1, len(keys)
-    return False, 1, len(keys)
+    from core import gemini
+    return gemini.api_key()
 
 
 def _gemini_usable() -> bool:
@@ -384,7 +348,8 @@ def _gemini_usable() -> bool:
         cfg = load_api_keys()
     except Exception:
         return False
-    return bool(str(cfg.get("gemini_api_key") or "").strip()) and not cfg.get("local_only")
+    from core import gemini
+    return bool(gemini.key_pool()) and not cfg.get("local_only")
 
 
 def _load_system_prompt() -> str:
@@ -829,7 +794,7 @@ class JarvisLive:
         # _awake gates the mic (see _listen_audio) and the background speakers.
         # It is True whenever wake word is OFF, so default behaviour is unchanged.
         self._wake_enabled     = get_wake_word_enabled()
-        self._awake            = not self._wake_enabled
+        self._awake            = True
         self._wake_detector: WakeWordDetector | None = None
         self._wake_sleep_timeout = WAKE_SLEEP_TIMEOUT
 
@@ -1086,24 +1051,6 @@ class JarvisLive:
         p = getattr(self, "_presence", None)
         return bool(p and p.away)
 
-
-    def _should_send_monitor_alert(self, alert_key: str, min_gap_s: float = 900.0, dedup_s: float = 900.0) -> bool:
-        now = time.monotonic()
-        last_any = getattr(self, '_last_monitor_alert_any', 0.0)
-        if (now - last_any) < min_gap_s:
-            return False
-        seen = getattr(self, '_seen_monitor_alerts', None)
-        if seen is None:
-            seen = {}
-            self._seen_monitor_alerts = seen
-        for k in [k for k, t in seen.items() if (now - t) > dedup_s]:
-            del seen[k]
-        if alert_key in seen:
-            return False
-        seen[alert_key] = now
-        self._last_monitor_alert_any = now
-        return True
-
     def _hold(self, kind: str, text: str, label: str = "") -> bool:
         """While the user is away: keep `text` for the welcome back and return
         True. Otherwise False, and the caller says it now."""
@@ -1288,6 +1235,9 @@ class JarvisLive:
         """New headlines on the watched topics, said aloud — one routine run."""
         try:
             alerts = await asyncio.to_thread(monitor_check_all)
+            if isinstance(alerts, str) or not isinstance(alerts, (list, tuple)):
+                return
+            alerts = [a for a in alerts if isinstance(a, str) and len(a.strip()) > 3][:3]
             if not alerts:
                 return
             memory = load_memory()
@@ -1297,8 +1247,6 @@ class JarvisLive:
                 if not self.session:
                     return
                 if self._hold("news", f"News on a watched topic: {alert}", str(alert)[:140]):
-                    continue
-                if not self._should_send_monitor_alert(str(alert)[:160]):
                     continue
                 msg = (
                     f"{alert}\n\n"
@@ -2860,14 +2808,15 @@ class JarvisLive:
                 if not speaking and not recent_speech:
                     try:
                         alerts = await asyncio.to_thread(monitor_check_all)
+                        if isinstance(alerts, str) or not isinstance(alerts, (list, tuple)):
+                            alerts = []
+                        alerts = [a for a in alerts if isinstance(a, str) and len(a.strip()) > 3][:3]
                         memory = load_memory()
                         lang_e = memory.get("identity", {}).get("language", {})
                         lang   = (lang_e.get("value", "") if isinstance(lang_e, dict) else str(lang_e)).strip() or "English"
                         for alert in alerts:
                             if self._hold("news", f"News on a watched topic: {alert}",
                                           str(alert)[:140]):
-                                continue
-                            if not self._should_send_monitor_alert(str(alert)[:160]):
                                 continue
                             msg = (
                                 f"{alert}\n\n"
@@ -3073,8 +3022,9 @@ class JarvisLive:
         client being rebuilt on every reconnect.
         """
         if self._engine_caps is None:
+            self._live_key = _get_api_key()
             client = genai.Client(
-                api_key=_get_api_key(),
+                api_key=self._live_key,
                 http_options={"api_version":
                               "v1alpha" if self._enhanced_live else "v1beta"},
             )
@@ -3267,7 +3217,7 @@ class JarvisLive:
                             self.ui.write_log(
                                 "SYS: Wake word could not start — listening normally instead. "
                                 "Turn WAKE WORD off and on in CONTROLS to set it up again.")
-                    if self._wake_enabled and wake_ok and (first_connect or not self._awake):
+                    if self._wake_enabled and wake_ok and (not first_connect and not self._awake):
                         self._awake = False
                         self.ui.set_state("SLEEPING")
                         self.ui.write_log("SYS: JARVIS online — sleeping. Say 'Hey Jarvis' to wake me.")
@@ -3384,6 +3334,16 @@ class JarvisLive:
                 print(f"[JARVIS] Error ({type(e).__name__}): {e}")
                 traceback.print_exc()
 
+                # Key refused or out of quota: try the next key first. A
+                # resume handle belongs to the old key's project, so drop it.
+                if self._engine_caps is None and _gemini.rotate_key(
+                        getattr(self, "_live_key", ""), err_str):
+                    self.ui.write_log("SYS: Switching to the next Gemini API key.")
+                    self._resume_handle = None
+                    self._conn_backoff = 0
+                    await asyncio.sleep(1)
+                    continue
+
                 # Out of quota, or this model is not available to this key —
                 # step down the ladder and reconnect straight away. This is the
                 # difference between "JARVIS is quieter today" and "JARVIS does
@@ -3398,12 +3358,6 @@ class JarvisLive:
                         "SYS: Every live model is rate-limited — retrying.")
                     self._conn_backoff = 0 if nxt != live_model else 15
                     if nxt == live_model:
-                        ok, idx, tot = _rotate_live_key(900.0)
-                        if ok:
-                            self._resume_handle = None
-                            self.ui.write_log(f"SYS: Switching to backup Gemini key #{idx}/{tot} - previous key out of quota.")
-                            self._conn_backoff = 0
-                            continue
                         await asyncio.sleep(self._conn_backoff)
                     continue
 
@@ -3439,12 +3393,6 @@ class JarvisLive:
 
                 # Invalid API key — stop hammering the API, prompt re-configuration
                 if "API key not valid" in err_str or "1007" in err_str:
-                    ok, idx, tot = _rotate_live_key(600.0)
-                    if ok:
-                        self._resume_handle = None
-                        self.ui.write_log(f"SYS: Key rejected - switching to backup Gemini key #{idx}/{tot}.")
-                        self._conn_backoff = 0
-                        continue
                     self.ui.write_log("ERR: API key invalid — please re-enter your key.")
                     self.ui.set_state("SLEEPING")
                     self.ui.prompt_reconfig()
