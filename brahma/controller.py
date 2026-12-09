@@ -89,6 +89,19 @@ class BrahmaNeuralController:
                 ran = False
         return {'direction': direction, 'label': label, 'hotkey': hotkey, 'executed': ran}
 
+    def sync_radial_overlay(self, x: float, y: float, active_dir: str | None = None, show: bool = False) -> None:
+        ov = getattr(self, 'radial_overlay', None)
+        if ov is None:
+            return
+        if show and hasattr(ov, 'show_at'):
+            ov.show_at(x, y)
+        if hasattr(ov, 'update_hover'):
+            ov.update_hover(x, y)
+        if active_dir is not None and hasattr(ov, 'active_dir'):
+            ov.active_dir = active_dir
+            if hasattr(ov, 'update'):
+                ov.update()
+
     def shutdown(self) -> None:
         for ev, _ in self.fsm.on_hand_lost():
             if ev == "drag_end":
