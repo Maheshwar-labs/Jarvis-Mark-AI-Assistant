@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-cyan.svg)](#license)
 [![Python 3.11-3.13](https://img.shields.io/badge/Python-3.11%20%7C%203.12%20%7C%203.13-blue.svg)](#requirements)
 
-**4s Demo Video:** [Watch demo.mp4](demo.mp4)
+> **4-Second Demo Clip:** [Click here to watch `demo.mp4`](demo.mp4) *(opens directly in GitHub video viewer)*
 
 A real-time multimodal voice and gesture AI assistant that can **hear, see, speak, track air-gestures, and autonomously control your computer**. Powered by the **Gemini Live API** with multi-provider fallback, local offline engines, and a custom **Neural-Air OS**.
 
