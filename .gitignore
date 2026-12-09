@@ -105,3 +105,21 @@ cache/
 # ── Conversation memory (memory/conversations.py) — what you said, word for word ─
 memory/conversations/
 *.bak
+
+config/gesture_card_pos.json
+memory/
+_bk/
+backups/
+backup_safe/
+_rebrand_backup.zip
+*.bak*
+*.tmp*
+*.pyc
+*.orig_bak
+runtime/
+disabled_plugins/
+config/models/
+config/channels.json
+config/identity.json
+config/mcp_servers.json
+_junk_cmd/
