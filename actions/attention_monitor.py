@@ -776,7 +776,7 @@ class AttentionMonitor:
 
 TOOL = {
     "name": "attention_monitor",
-    "description": "Brahma feature attention_monitor",
+    "description": "JARVIS feature attention_monitor",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: _norm(**kw) if kw else _norm(),
 }

@@ -114,7 +114,8 @@ def load_api_keys() -> dict:
     return {}
 
 def get_gemini_key() -> str | None:
-    return load_api_keys().get("gemini_api_key")
+    from core import gemini
+    return gemini.api_key() or None
 
 def is_configured() -> bool:
     key = get_gemini_key()
@@ -834,22 +835,3 @@ def get_ui_look() -> dict:
 
 def save_ui_look(look: dict) -> None:
     _save_flag("ui_look", {k: look[k] for k in UI_LOOK_DEFAULTS if k in look})
-
-def get_gemini_keys() -> list[str]:
-    d = load_api_keys()
-    ks = [str(x).strip() for x in (d.get('gemini_api_keys') or []) if str(x).strip()]
-    k1 = str(d.get('gemini_api_key') or '').strip()
-    if k1 and k1 not in ks:
-        ks.insert(0, k1)
-    return ks
-
-def save_gemini_keys(raw_keys) -> list[str]:
-    import re
-    items = raw_keys if isinstance(raw_keys, list) else re.split(r'[\s,;]+', str(raw_keys or ''))
-    seen, clean = set(), []
-    for k in items:
-        k = k.strip()
-        if k and k not in seen:
-            seen.add(k); clean.append(k)
-    _patch_config(gemini_api_keys=clean, gemini_api_key=(clean[0] if clean else ''))
-    return clean

@@ -212,7 +212,7 @@ class NativeTools:
 # CLAUDE-CODE LEAKED SYSTEM PROMPT (REBRANDED FOR BRAHMA DEV)
 # ==============================================================================
 
-BRAHMA_DEV_SYSTEM_PROMPT = """You are Brahma Dev, the expert software engineering autonomous agent built natively into Brahma AI.
+BRAHMA_DEV_SYSTEM_PROMPT = """You are Maheshwar Dev, the expert software engineering autonomous agent built natively into JARVIS by Maheshwar.
 You operate on the local user machine inside the user's project workspace.
 You have native access to developer tools to inspect codebases, execute terminal commands, edit existing files, write new code, and verify project functionality.
 
@@ -272,7 +272,7 @@ class BrahmaDevAgent:
             if msg.startswith("⚡") or msg.startswith("📝") or msg.startswith("✏️"):
                 clean = re.sub(r"[^\w\s\-\.\:\/]", "", msg).strip()
                 self.speak(clean)
-        print(f"[BrahmaDev] {msg}")
+        print(f"[MaheshwarDev] {msg}")
 
     def _execute_tool(self, name: str, args: dict[str, Any]) -> str:
         tool_map = {
@@ -361,9 +361,9 @@ class BrahmaDevAgent:
                                 break
 
                 if last_err:
-                    logger.warning(f"[BrahmaDev] Gemini calls exhausted: {last_err}")
+                    logger.warning(f"[MaheshwarDev] Gemini calls exhausted: {last_err}")
         except Exception as e:
-            logger.warning(f"[BrahmaDev] Direct Gemini setup error: {e}")
+            logger.warning(f"[MaheshwarDev] Direct Gemini setup error: {e}")
 
         # Check if openrouter key actually exists before falling back
         try:
@@ -381,8 +381,8 @@ class BrahmaDevAgent:
 
     def run(self, user_instruction: str, max_turns: int = 25) -> str:
         """Runs the autonomous Think -> Act -> Observe loop until completion."""
-        print(f"\n[BrahmaDev] Starting Developer Task in {self.workspace_dir}")
-        print(f"[BrahmaDev] Prompt: {user_instruction}\n")
+        print(f"\n[MaheshwarDev] Starting Developer Task in {self.workspace_dir}")
+        print(f"[MaheshwarDev] Prompt: {user_instruction}\n")
         
         system_info = (
             f"\n\nCURRENT ENVIRONMENT:\n"
@@ -396,13 +396,13 @@ class BrahmaDevAgent:
 
         final_response = ""
         for turn in range(1, max_turns + 1):
-            print(f"--- [BrahmaDev] Turn {turn}/{max_turns} ---")
+            print(f"--- [MaheshwarDev] Turn {turn}/{max_turns} ---")
             try:
                 reply = self._call_llm()
             except Exception as e:
                 err_msg = f"LLM error: {e}"
                 logger.error(err_msg)
-                return f"Brahma Dev encountered an error during inference: {err_msg}"
+                return f"Maheshwar Dev encountered an error during inference: {err_msg}"
 
             self.history.append({"role": "assistant", "content": reply})
 
@@ -442,7 +442,7 @@ def run_dev_agent(parameters: dict[str, Any], speak: Optional[Callable[[str], No
 
 TOOL = {
     "name": "brahma_dev_agent",
-    "description": "Brahma feature brahma_dev_agent",
+    "description": "JARVIS feature brahma_dev_agent",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: run_dev_agent(**kw) if kw else run_dev_agent(),
 }

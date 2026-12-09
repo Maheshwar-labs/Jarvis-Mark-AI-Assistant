@@ -1,6 +1,6 @@
 from core.user_paths import get_user_data_dir
 """
-Brahma AI — Workout & Exercise Tracker.
+JARVIS by Maheshwar — Workout & Exercise Tracker.
 
 Tracks repetitions, posture, pace, and caloric burn for pushups, squats,
 and other bodyweight exercises. Uses computer vision (MediaPipe pose tracking
@@ -61,7 +61,7 @@ PLUGIN = {
     },
 }
 
-# Brahma UI Colors (BGR for OpenCV)
+# JARVIS UI Colors (BGR for OpenCV)
 _COLOR_CYAN   = (255, 200, 50)     # Brahma Cyan/Electric Blue
 _COLOR_GOLD   = (50, 215, 255)     # Brahma Gold/Amber
 _COLOR_WHITE  = (255, 255, 255)
@@ -460,7 +460,7 @@ pushup_counter = run
 
 TOOL = {
     "name": "pushup_counter",
-    "description": "Brahma feature pushup_counter",
+    "description": "JARVIS feature pushup_counter",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: _get_camera_index(**kw) if kw else _get_camera_index(),
 }

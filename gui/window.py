@@ -469,13 +469,6 @@ class MainWindow(QMainWindow):
         # Quick-access drawer (floating overlay, built after central widget layout is done)
         self._quick_drawer = self._build_quick_drawer()
         self._ctrl_drawer = self._build_controls_drawer()
-        try:
-            from gui.brahma_gestures import FloatingGestureCard
-            self._floating_gesture_card = FloatingGestureCard(self.centralWidget())
-            self._floating_gesture_card.show()
-            self._floating_gesture_card.raise_()
-        except Exception as _ge:
-            print("[Gestures] init error:", _ge)
         self._warm_wake_state()
         self._update_autostart_btn(self._check_autostart())
         from memory.config_manager import get_brief_enabled as _gbe
@@ -536,6 +529,15 @@ class MainWindow(QMainWindow):
 
         # Camera preview overlay (child of central widget, positioned in resizeEvent)
         self._cam_preview = _CameraPreview(self.centralWidget())
+        self._gesture_card = None
+        try:
+            from gui.brahma_gestures import FloatingGestureCard
+            self._gesture_card = FloatingGestureCard(self.centralWidget())
+            self._gesture_card.adjustSize()
+            self._gesture_card.show()
+            self._gesture_card.raise_()
+        except Exception as _g_exc:
+            print(f"[HUD] Gesture card skipped: {_g_exc}")
 
         # Clipboard panel (child of central widget, bottom-center)
         self._clipboard_panel = ClipboardPanel(self.centralWidget())
@@ -1450,7 +1452,8 @@ class MainWindow(QMainWindow):
             self.showFullScreen()
 
     def resizeEvent(self, event):
-        super().resizeEvent(event)
+        if event is not None:
+            super().resizeEvent(event)
         self._fit_side_columns()
         cw = self.centralWidget()
         for ov in self._popups():
@@ -1465,6 +1468,8 @@ class MainWindow(QMainWindow):
             pw, ph,
         )
         # Clipboard panel — bottom-center
+        if getattr(self, "_gesture_card", None) is not None:
+            self._gesture_card.reposition(cw, self._right_panel.width())
         if hasattr(self, '_clipboard_panel') and self._clipboard_panel.isVisible():
             self._position_clipboard_panel()
         # Quick drawer — reposition if open
@@ -1472,9 +1477,6 @@ class MainWindow(QMainWindow):
             self._position_quick_drawer()
         if hasattr(self, '_ctrl_drawer') and self._ctrl_drawer.isVisible():
             self._position_ctrl_drawer()
-        if hasattr(self, '_floating_gesture_card') and self.centralWidget():
-            self._floating_gesture_card.move(max(12, cw.width() - self._floating_gesture_card.width() - 20), 76)
-            self._floating_gesture_card.raise_()
         self._fit_video()
         if getattr(self, "_intro", None) is not None:
             self._intro.setGeometry(cw.rect())
@@ -1963,47 +1965,8 @@ class MainWindow(QMainWindow):
         w = HoloPanel("SETUP", "", parent=self.centralWidget())
         w.setObjectName("QuickDrawer")
         w.hide()
-        from PyQt6.QtWidgets import QScrollArea, QFrame
-        outer = w.body
-        outer.setSpacing(5)
-        top_row = QHBoxLayout()
-        top_row.setContentsMargins(0, 0, 0, 2)
-        drag_lbl = QLabel("DRAG TO MOVE")
-        drag_lbl.setStyleSheet("color: #6b8a99; font-size: 9px; letter-spacing: 1px;")
-        top_row.addWidget(drag_lbl, 1)
-        cls_btn = QPushButton("X")
-        cls_btn.setFixedSize(24, 24)
-        cls_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        cls_btn.setStyleSheet("QPushButton { background: transparent; color: #8fb3c4; border: 1px solid #1b3b4b; font-weight: bold; } QPushButton:hover { color: #ff5555; border-color: #ff5555; }")
-        cls_btn.clicked.connect(w.hide)
-        top_row.addWidget(cls_btn)
-        outer.addLayout(top_row)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setStyleSheet("QScrollArea { background: transparent; }")
-        scroll.setMaximumHeight(440)
-        inner = QWidget()
-        inner.setStyleSheet("background: transparent;")
-        lay = QVBoxLayout(inner)
-        lay.setContentsMargins(0, 0, 4, 0)
+        lay = w.body
         lay.setSpacing(5)
-        scroll.setWidget(inner)
-        outer.addWidget(scroll)
-        w._drag_pos = None
-        def _mp(ev):
-            if ev.button() == Qt.MouseButton.LeftButton:
-                w._drag_pos = ev.globalPosition().toPoint() - w.frameGeometry().topLeft()
-                ev.accept()
-        def _mm(ev):
-            if w._drag_pos is not None and ev.buttons() == Qt.MouseButton.LeftButton:
-                w.move(ev.globalPosition().toPoint() - w._drag_pos)
-                ev.accept()
-        def _mr(ev):
-            w._drag_pos = None
-        w.mousePressEvent = _mp
-        w.mouseMoveEvent = _mm
-        w.mouseReleaseEvent = _mr
 
         def _btn(text, slot, style=None):
             b = QPushButton(text)
@@ -2024,7 +1987,6 @@ class MainWindow(QMainWindow):
         _btn("⊞  CLAP LAUNCHER SHORTCUT", self._create_clap_shortcut)
         self._autostart_btn = _btn("◉  AUTO-START: OFF", self._toggle_autostart)
         _btn("⚙  CUSTOMISE ASSISTANT", self._open_customize)
-        _btn("🔑  API KEYS", self._open_api_config)
         _btn("🎧  AUDIO DEVICES", self._open_audio_devices)
         _btn("🧠  MEMORY", self._open_memory_panel)
         # Mark LIX: noticing when the user is away, and keeping conversations to
@@ -2033,6 +1995,8 @@ class MainWindow(QMainWindow):
         self._convmem_btn = _btn("💬  CONVERSATION MEMORY: …", self._toggle_conversation_memory)
         _btn("🧩  PLUGINS", self._open_plugin_manager)
         _btn("⚙  PLUGIN SETTINGS", self._open_plugin_settings)
+        _btn("🔑  GEMINI API FALLBACK", self._open_key_fallback)
+        _btn("📞  TELEGRAM VOICE CALL", self._open_telegram_call)
         _btn("🔒  UNLOCK PIN", self._set_unlock_pin)
         # The button is built here with the rest of the drawer; the panel behind
         # it — and the whole providers package — is imported on the click. The
@@ -2041,9 +2005,6 @@ class MainWindow(QMainWindow):
         # second thing that does that would undo the fix rather than repeat it.
         # "&&": a single & in a button label is Qt's shortcut marker, and it
         # was being drawn as an underscore — "ENGINE _PROVIDERS".
-        _btn("SMART HOME", self._open_smart_home)
-        _btn("MCP SERVERS", self._open_mcp_servers)
-        self._discord_btn = _btn("DISCORD BOT: OFF", self._toggle_discord_bot)
         _btn("🔌  ENGINE && PROVIDERS", self._open_providers)
 
         w.adjustSize()
@@ -2711,6 +2672,14 @@ class MainWindow(QMainWindow):
         if self.on_text_command:
             threading.Thread(target=self.on_text_command, args=(msg,), daemon=True).start()
 
+    def _open_telegram_call(self) -> None:
+        from gui.telegram_call_overlay import TelegramCallOverlay
+        if getattr(self, "_tg_call_dlg", None) is None:
+            self._tg_call_dlg = TelegramCallOverlay(parent=self)
+        self._tg_call_dlg.show()
+        self._tg_call_dlg.raise_()
+        self._tg_call_dlg.activateWindow()
+
     def _build_footer(self) -> QWidget:
         """The dock: status on the left, the round buttons in the middle,
         the shortcuts on the right. The two drawers are split by how often a
@@ -2726,6 +2695,12 @@ class MainWindow(QMainWindow):
         self._ctrl_btn.setCheckable(True)
         self._ctrl_btn.setToolTip("Controls — the everyday switches")
         self._ctrl_btn.clicked.connect(self._toggle_controls)
+        b = dock.add_button(DockButton("plug", "CALL"))
+        b.setToolTip("Telegram Two-Way Voice Call")
+        b.clicked.connect(self._open_telegram_call)
+        b = dock.add_button(DockButton("sliders", "GESTURES"))
+        b.setToolTip("JARVIS Air-Controlled Gestures")
+        b.clicked.connect(lambda: self._gesture_card.toggle_preview() if getattr(self, "_gesture_card", None) else None)
         b = dock.add_button(DockButton("look", "LOOK"))
         b.setToolTip("Appearance — colour, centre, panels, motion")
         b.clicked.connect(self._open_appearance)
@@ -3326,17 +3301,6 @@ class MainWindow(QMainWindow):
         self._brief_btn.setText("☀  MORNING BRIEF: ON" if enabled else "☀  MORNING BRIEF: OFF")
         self._brief_btn.setStyleSheet(btn_css("on" if enabled else "off"))
 
-    def _open_api_config(self):
-        from gui.api_config_overlay import ApiConfigOverlay
-        ov = ApiConfigOverlay(parent=self.centralWidget())
-        self._show_popup(ov, getattr(ApiConfigOverlay, "_OW", 560), getattr(ApiConfigOverlay, "_OH", 540))
-
-    def _open_gemini_vault(self):
-        from gui.gemini_key_vault import GeminiKeyVaultOverlay
-        ov = GeminiKeyVaultOverlay(parent=self.centralWidget())
-        self._show_popup(ov, GeminiKeyVaultOverlay._OW, GeminiKeyVaultOverlay._OH)
-        self._gemini_vault_overlay = ov
-
     def _open_customize(self):
         cfg = _read_full_config()
         if self._customize_overlay:
@@ -3417,7 +3381,7 @@ class MainWindow(QMainWindow):
     # ── Pop-ups: one at a time, always inside the window ─────────────────────
     _POPUP_TYPES = ("SetupOverlay", "CustomizeOverlay", "PluginManagerOverlay",
                     "AudioDeviceOverlay", "MemoryOverlay", "PluginSettingsOverlay",
-                    "RemoteKeyOverlay", "ProvidersOverlay", "AppearanceOverlay", "GeminiKeyVaultOverlay")
+                    "RemoteKeyOverlay", "ProvidersOverlay", "AppearanceOverlay")
 
     def _popups(self) -> list:
         cw = self.centralWidget()
@@ -3561,19 +3525,9 @@ class MainWindow(QMainWindow):
         self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
         self._plugin_manager_overlay = ov   # keep a reference so it isn't GC'd
 
-    def _open_mcp_servers(self):
-        sections = self.get_plugin_settings() if self.get_plugin_settings else []
-        mcp_secs = [sec for sec in sections if sec.get("namespace") == "mcp_servers" or "mcp" in str(sec.get("title", "")).lower()]
-        if not mcp_secs:
-            try:
-                from plugins.mcp_bridge import PLUGIN_SETTINGS
-                mcp_secs = [PLUGIN_SETTINGS]
-            except Exception:
-                mcp_secs = []
-        cw = self.centralWidget()
-        ov = PluginSettingsOverlay(mcp_secs, parent=cw)
-        self._show_popup(ov, PluginSettingsOverlay._OW, 460)
-        self._plugin_settings_overlay = ov
+    def _open_key_fallback(self):
+        from gui.key_fallback import KeyFallbackDialog
+        KeyFallbackDialog(self).exec()
 
     def _open_plugin_settings(self):
         sections = self.get_plugin_settings() if self.get_plugin_settings else []
@@ -3697,46 +3651,3 @@ class MainWindow(QMainWindow):
         self._log.append_log(f"INFO: Initialised. OS={os_name.upper()}. {self._assistant_name} online.")
 
 
-    def _open_smart_home(self):
-        from PyQt6.QtWidgets import QDialog, QVBoxLayout
-        from smart_home_page_new import BrahmaHomePage
-        dlg = QDialog(self)
-        dlg.setWindowTitle("JARVIS SMART HOME")
-        dlg.setStyleSheet("QDialog { background-color: #07111e; color: #eef6ff; border: 1px solid #00e5ff; }")
-        dlg.resize(900, 620)
-        lay = QVBoxLayout(dlg)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.addWidget(BrahmaHomePage(dlg))
-        dlg.exec()
-
-    def _toggle_discord_bot(self):
-        import json, os, threading
-        from pathlib import Path
-        from PyQt6.QtWidgets import QInputDialog, QLineEdit
-        from discord_bot import DiscordBotService
-        svc = getattr(self, "_discord_svc", None)
-        if svc is None:
-            svc = DiscordBotService()
-            self._discord_svc = svc
-        if svc.is_running():
-            svc.stop()
-            self._discord_btn.setText("DISCORD BOT: OFF")
-            return
-        cfg_path = Path("config/api_keys.json")
-        cfg = {}
-        if cfg_path.exists():
-            try:
-                cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-            except Exception:
-                cfg = {}
-        tok = (os.environ.get("DISCORD_BOT_TOKEN") or cfg.get("discord_bot_token") or "").strip()
-        if not tok:
-            tok, ok = QInputDialog.getText(self, "DISCORD BOT TOKEN", "Enter Discord Bot Token:", QLineEdit.EchoMode.Password)
-            tok = (tok or "").strip()
-            if not ok or not tok:
-                return
-            cfg["discord_bot_token"] = tok
-            cfg_path.parent.mkdir(parents=True, exist_ok=True)
-            cfg_path.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
-        self._discord_btn.setText("DISCORD BOT: ON")
-        threading.Thread(target=svc.start, args=(tok,), daemon=True, name="discord-bot").start()

@@ -1,6 +1,6 @@
 """
 actions/image_generator.py
-Neural AI Image Generation Engine for Brahma AI.
+Neural AI Image Generation Engine for JARVIS by Maheshwar.
 Powered by Pollinations AI & FLUX / SDXL Neural Diffusion.
 
 Generates high-resolution digital art, photorealistic portraits,
@@ -197,7 +197,7 @@ def generate_image(
 
 TOOL = {
     "name": "image_generator",
-    "description": "Brahma feature image_generator",
+    "description": "JARVIS feature image_generator",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: generate_image(**kw) if kw else generate_image(),
 }

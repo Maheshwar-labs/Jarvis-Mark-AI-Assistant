@@ -1,6 +1,6 @@
 """
 core/game_sentinel.py
-Brahma AI - Game Sentinel & Hardware Turbo Boost Supervisor.
+JARVIS by Maheshwar - Game Sentinel & Hardware Turbo Boost Supervisor.
 Monitors system for running games (Steam, Epic, Riot, EA, Battle.net, standalone games):
 1. Detects game launch in real time.
 2. Elevates process priority to HIGH_PRIORITY_CLASS.

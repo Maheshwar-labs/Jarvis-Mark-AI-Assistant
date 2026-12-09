@@ -131,7 +131,7 @@ def mobile_autopilot(parameters: dict, response=None, player=None, session_memor
 
 TOOL = {
     "name": "mobile_autopilot",
-    "description": "Brahma feature mobile_autopilot",
+    "description": "JARVIS feature mobile_autopilot",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: mobile_autopilot(**kw) if kw else mobile_autopilot(),
 }

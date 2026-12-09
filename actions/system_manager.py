@@ -1,6 +1,6 @@
 # actions/system_manager.py
 """
-System Health & Resource Manager for Brahma AI.
+System Health & Resource Manager for JARVIS by Maheshwar.
 
 Allows the AI to check CPU, RAM, battery, and top processes, 
 as well as forcibly close non-responsive or resource-hogging apps.
@@ -79,7 +79,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
 TOOL = {
     "name": "system_manager",
-    "description": "Brahma feature system_manager",
+    "description": "JARVIS feature system_manager",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: get_system_health(**kw) if kw else get_system_health(),
 }

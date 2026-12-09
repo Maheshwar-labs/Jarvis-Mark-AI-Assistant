@@ -49,7 +49,7 @@ def run_developer_mode_request(parameters: dict[str, Any], speak=None) -> str:
     params["workspace_path"] = workspace
     params["output_dir"] = workspace
 
-    # Run native Brahma Dev Agent powered by Claude Code architecture & tools
+    # Run native Maheshwar Dev Agent powered by Claude Code architecture & tools
     try:
         return run_dev_agent(params, speak=speak)
     except Exception as exc:
@@ -62,7 +62,7 @@ def run_developer_mode_request(parameters: dict[str, Any], speak=None) -> str:
 
 TOOL = {
     "name": "claude_code_bridge",
-    "description": "Brahma feature claude_code_bridge",
+    "description": "JARVIS feature claude_code_bridge",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: run_developer_mode_request(**kw) if kw else run_developer_mode_request(),
 }

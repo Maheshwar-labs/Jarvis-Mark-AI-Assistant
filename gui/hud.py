@@ -46,6 +46,21 @@ try:
 except Exception:      # pragma: no cover — the classic core still draws
     Reactor3D = None
 
+try:
+    from gui.sun import SunOrb
+except Exception:      # pragma: no cover — the other centrepieces still draw
+    SunOrb = None
+
+try:
+    from gui.nova import NovaCore
+except Exception:      # pragma: no cover — the other centrepieces still draw
+    NovaCore = None
+
+try:
+    from gui.photo import PhotoHolo
+except Exception:      # pragma: no cover — the other centrepieces still draw
+    PhotoHolo = None
+
 
 class HudCanvas(QWidget):
     def __init__(self, face_path: str, assistant_name: str = "J.A.R.V.I.S", parent=None):
@@ -77,6 +92,34 @@ class HudCanvas(QWidget):
                 self._reactor = Reactor3D()
             except Exception:
                 self._reactor = None
+
+        # The Sun: a glowing 3-D globe with rings, optionally holding the face
+        # (gui/sun.py). Kept alive like the others so switching is instant.
+        self._sun = None
+        if SunOrb is not None:
+            try:
+                self._sun = SunOrb()
+            except Exception:
+                self._sun = None
+
+        # The VFX core (gui/nova.py): white-hot star inside turning 3-D solids.
+        self._nova = None
+        if NovaCore is not None:
+            try:
+                self._nova = NovaCore()
+            except Exception:
+                self._nova = None
+
+        # The REAL centrepiece (gui/photo.py): a photographic hologram animated
+        # on top. If the picture file is missing it is dropped and the HUD uses
+        # its normal centrepiece instead.
+        self._photo = None
+        if PhotoHolo is not None:
+            try:
+                _ph = PhotoHolo()
+                self._photo = _ph if _ph.ok else None
+            except Exception:
+                self._photo = None
 
         # Which centrepiece to draw. Read once here and changed live by the
         # settings toggle; the avatar object is kept either way so switching
@@ -362,7 +405,37 @@ class HudCanvas(QWidget):
         except Exception:
             pass
 
-        if self._avatar is not None and self.hud_style == "face":
+        if self.hud_style == "photo" and self._photo is not None:
+            try:
+                from gui.look import LOOK as _LKP
+                _mp = _LKP.motion
+            except Exception:
+                _mp = 1.0
+            self._photo.step(dt, self.speaking, self.state in ("THINKING", "PROCESSING"),
+                             self.muted, _mp, amp)
+
+        if self.hud_style == "nova" and self._nova is not None:
+            try:
+                from gui.look import LOOK as _LKN
+                _mo = _LKN.motion
+            except Exception:
+                _mo = 1.0
+            self._nova.step(dt, self.speaking, self.state in ("THINKING", "PROCESSING"),
+                            self.muted, _mo, amp)
+
+        face_in_sun = False
+        if self.hud_style == "sun":
+            face_in_sun = self._sun_face_on()
+            if self._sun is not None:
+                try:
+                    from gui.look import LOOK as _LK
+                    _motion = _LK.motion
+                except Exception:
+                    _motion = 1.0
+                self._sun.step(dt, self.speaking,
+                               self.state in ("THINKING", "PROCESSING"), self.muted, _motion)
+
+        if self._avatar is not None and (self.hud_style == "face" or face_in_sun):
             self._avatar.step(dt, amp, speaking=self.speaking,
                               muted=self.muted, state=self.state,
                               v_open=v_open, v_wide=v_wide or 0.0,
@@ -468,6 +541,56 @@ class HudCanvas(QWidget):
         self._reactor.paint(p, cx, cy, r, main, acc, qcol(C.WHITE), amp, live,
                             self._assistant_name or "")
 
+    def _sun_face_on(self) -> bool:
+        """Whether the sun holds the animated face (Appearance → SUN FACE)."""
+        if self._avatar is None:
+            return False
+        try:
+            from gui.look import LOOK
+            return bool(LOOK.get("sun_face", True))
+        except Exception:
+            return True
+
+    def _paint_photo(self, p: QPainter, cx: float, cy: float, r: float) -> None:
+        """The REAL centrepiece: the photographic hologram with live animation."""
+        main, acc = self._core_colours()
+        amp = self._amp_disp
+        live = (self.speaking or amp > 0.04) and not self.muted
+        try:
+            from gui.look import LOOK
+            glow = LOOK.glow
+        except Exception:
+            glow = 1.0
+        self._photo.paint(p, cx, cy, r, main, acc, qcol(C.WHITE), amp, live, glow=glow,
+                          bounds=(0.0, 0.0, float(self.width()), float(self.height())))
+
+    def _paint_nova(self, p: QPainter, cx: float, cy: float, r: float) -> None:
+        """The VFX core: white-hot star inside turning 3-D solids."""
+        main, acc = self._core_colours()
+        amp = self._amp_disp
+        live = (self.speaking or amp > 0.04) and not self.muted
+        try:
+            from gui.look import LOOK
+            glow = LOOK.glow
+        except Exception:
+            glow = 1.0
+        self._nova.paint(p, cx, cy, r, main, acc, qcol(C.WHITE), amp, live, glow=glow)
+
+    def _paint_sun(self, p: QPainter, cx: float, cy: float, r: float) -> None:
+        """The Sun centrepiece: glowing 3-D globe, rings, and (optionally) the
+        face inside it. Colours follow the state exactly as the reactor's do."""
+        main, acc = self._core_colours()
+        amp = self._amp_disp
+        live = (self.speaking or amp > 0.04) and not self.muted
+        face = (self._avatar, qcol(C.BG)) if self._sun_face_on() else None
+        try:
+            from gui.look import LOOK
+            glow = LOOK.glow
+        except Exception:
+            glow = 1.0
+        self._sun.paint(p, cx, cy, r, main, acc, qcol(C.WHITE), amp, live,
+                        face=face, glow=glow)
+
     def set_readouts(self, cpu: float, mem: float, net: str) -> None:
         """The computer's state for the arcs around the core (the window's
         metrics timer, every 2 s)."""
@@ -513,6 +636,16 @@ class HudCanvas(QWidget):
             r = min(W * (0.33 if LOOK.hud else 0.36), band_h / k)
             return cx, band_t + band_h / 2.0, r
         fw = min(W, H)
+        if self.hud_style == "sun" and self._sun is not None:
+            r = min(W * 0.22, band_h / (SunOrb.TOP + SunOrb.BOTTOM))
+            return cx, band_t + band_h / 2.0, r * SunOrb.REACH
+        if self.hud_style == "nova" and self._nova is not None:
+            r = min(W * 0.20, band_h / (NovaCore.TOP + NovaCore.BOTTOM))
+            return cx, band_t + band_h / 2.0, r * NovaCore.REACH
+        if self.hud_style == "photo" and self._photo is not None:
+            r = min(W / (2.0 * PhotoHolo.WIDE), band_h / (PhotoHolo.TOP + PhotoHolo.BOTTOM))
+            ext = PhotoHolo.TOP + PhotoHolo.BOTTOM
+            return cx, band_t + (band_h - ext * r) / 2.0 + PhotoHolo.TOP * r, r * PhotoHolo.REACH
         if self.hud_style == "face" and self._avatar is not None:
             r_head = min(fw * 0.355, band_h / (self._avatar.SPAN + 0.08))
             head_cy = band_t + (band_h - self._avatar.SPAN * r_head) / 2.0 + r_head
@@ -996,6 +1129,16 @@ class HudCanvas(QWidget):
                 else:
                     acc = qcol(C.PRI)
             self._avatar.paint(p, cx, head_cy, r_head, main, acc, qcol(C.BG))
+        elif self.hud_style == "photo" and self._photo is not None:
+            _pr = min(W / (2.0 * PhotoHolo.WIDE), band_h / (PhotoHolo.TOP + PhotoHolo.BOTTOM))
+            _pext = PhotoHolo.TOP + PhotoHolo.BOTTOM
+            self._paint_photo(p, cx, band_t + (band_h - _pext * _pr) / 2.0 + PhotoHolo.TOP * _pr, _pr)
+        elif self.hud_style == "nova" and self._nova is not None:
+            self._paint_nova(p, cx, band_t + band_h / 2.0,
+                             min(W * 0.20, band_h / (NovaCore.TOP + NovaCore.BOTTOM)))
+        elif self.hud_style == "sun" and self._sun is not None:
+            self._paint_sun(p, cx, band_t + band_h / 2.0,
+                            min(W * 0.22, band_h / (SunOrb.TOP + SunOrb.BOTTOM)))
         elif self._reactor is not None:
             ext = Reactor3D.TOP + Reactor3D.BOTTOM
             r = min(W * 0.25, band_h / ext)

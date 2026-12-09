@@ -1,4 +1,4 @@
-"""Small, safe embedded browser window for Brahma AI Evo.
+"""Small, safe embedded browser window for JARVIS by Maheshwar Evo.
 
 The browser deliberately accepts only ordinary HTTP(S) destinations. It is a
 viewer/navigation surface, not a replacement for the Playwright automation

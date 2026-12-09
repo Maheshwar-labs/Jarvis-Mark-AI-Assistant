@@ -1,7 +1,7 @@
 """
 core/skills_engine.py
 =====================
-Brahma AI - Universal Community & Markdown Skills Engine.
+JARVIS by Maheshwar - Universal Community & Markdown Skills Engine.
 
 Compatible with Antigravity, Claude Code, and Codex Skill specifications.
 Enables Brahma to load, discover, install, and execute any markdown-based

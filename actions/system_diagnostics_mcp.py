@@ -1,5 +1,5 @@
 """
-OS Hardware and System Diagnostics MCP for Brahma AI
+OS Hardware and System Diagnostics MCP for JARVIS by Maheshwar
 Provides 100% local, on-demand hardware telemetry, process management,
 battery diagnostics, and multi-monitor brightness controls with zero background API credits.
 """
@@ -260,7 +260,7 @@ def kill_process(target: Union[str, int], force: bool = False) -> Dict[str, Any]
         if target_pid == os.getpid():
             return {
                 "success": False,
-                "message": "Security Guard: Cannot terminate Brahma AI's own process.",
+                "message": "Security Guard: Cannot terminate JARVIS by Maheshwar's own process.",
             }
         try:
             p = psutil.Process(target_pid)
@@ -510,7 +510,7 @@ def system_diagnostics(
 
 TOOL = {
     "name": "system_diagnostics_mcp",
-    "description": "Brahma feature system_diagnostics_mcp",
+    "description": "JARVIS feature system_diagnostics_mcp",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: get_battery_status(**kw) if kw else get_battery_status(),
 }

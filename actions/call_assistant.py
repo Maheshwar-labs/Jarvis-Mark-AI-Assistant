@@ -1,8 +1,8 @@
 """
 Autonomous AI Call Attendant & Call Screening Assistant ("Call Proxy")
-Part of Brahma AI.
+Part of JARVIS by Maheshwar.
 
-Allows Brahma AI Evo to autonomously answer voice/video calls on Windows
+Allows JARVIS by Maheshwar Evo to autonomously answer voice/video calls on Windows
 (WhatsApp, Teams, Phone Link, Zoom, Skype, etc.), introduce itself as the user's
 AI executive assistant, converse with the caller, transcribe the dialogue in real time,
 record messages and urgency, and deliver a structured debriefing card.
@@ -64,17 +64,20 @@ def _get_audio_loopback_device() -> dict:
     except Exception:
         return {}
 
-    # 1. Prefer Stereo Mix (direct internal loopback from Realtek) or virtual cable
+    # 1. Prefer Stereo Mix (MME/DirectSound first to avoid WDM-KS -9999) or virtual cable
+    apis = sd.query_hostapis()
+    best = None
     for i, dev in enumerate(devices):
         if dev.get("max_input_channels", 0) > 0:
             name = (dev.get("name") or "").lower()
             if "stereo mix" in name or "cable output" in name or "vb-audio" in name:
-                return {
-                    "device": i,
-                    "channels": 1,
-                    "samplerate": int(dev.get("default_samplerate") or 16000),
-                    "label": dev.get("name") or f"Input {i}",
-                }
+                api_name = str(apis[dev["hostapi"]].get("name", "")).lower()
+                score = 0 if "mme" in api_name else (1 if "directsound" in api_name else (2 if "wasapi" in api_name else 9))
+                cand = (score, {"device": i, "channels": 1, "samplerate": int(dev.get("default_samplerate") or 16000), "label": dev.get("name") or f"Input {i}"})
+                if best is None or cand[0] < best[0]:
+                    best = cand
+    if best is not None:
+        return best[1]
 
     # 2. Fallback to default system input microphone
     try:
@@ -243,7 +246,14 @@ class CallAssistant:
         # Restore original microphone level
         _restore_system_audio_after_call(self._orig_mic_level)
 
-        # Hang up call via Windows action
+        # Hang up call via WhatsApp core + Windows action
+        try:
+            from plugins import _whatsapp_core as _wc
+            tr, _ = _wc.get()
+            if tr:
+                tr.hangup()
+        except Exception:
+            pass
         try:
             from actions.attention_monitor import handle_call_action
             handle_call_action(self.event, "decline")
@@ -482,7 +492,7 @@ class CallAssistant:
         api_key = _get_api_key()
         history_str = "\n".join(f"{t['speaker']}: {t['text']}" for t in self.transcript[-6:])
 
-        prompt = f"""You are Brahma AI Evo, an executive AI assistant answering a live phone call on behalf of {self.owner_name}.
+        prompt = f"""You are JARVIS by Maheshwar Evo, an executive AI assistant answering a live phone call on behalf of {self.owner_name}.
 {self.owner_name} is currently occupied and unavailable to pick up.
 Caller: {self.caller_name} (App: {self.app_name}).
 
@@ -561,7 +571,7 @@ Rules:
             try:
                 from google import genai
                 client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
-                sum_prompt = f"""Summarize this phone call screened by Brahma AI Evo on behalf of {self.owner_name}:
+                sum_prompt = f"""Summarize this phone call screened by JARVIS by Maheshwar Evo on behalf of {self.owner_name}:
 Caller: {self.caller_name}
 Duration: {duration_str}
 

@@ -1,7 +1,7 @@
 """
 core/subagent_orchestrator.py
 =============================
-Brahma AI - Autonomous Subagent Swarms & Parallel Workspace Orchestrator.
+JARVIS by Maheshwar - Autonomous Subagent Swarms & Parallel Workspace Orchestrator.
 
 Enables Brahma to delegate complex multi-step objectives to specialized child subagents:
 1. ResearchSubagent: Surveys files, searches documentation, gathers requirements.

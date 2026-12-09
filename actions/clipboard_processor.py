@@ -1,6 +1,6 @@
 # actions/clipboard_processor.py
 """
-Clipboard Processor Action for Brahma AI.
+Clipboard Processor Action for JARVIS by Maheshwar.
 
 Allows the AI to instantly read whatever text the user has copied to their Windows clipboard.
 """
@@ -33,7 +33,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
 TOOL = {
     "name": "clipboard_processor",
-    "description": "Brahma feature clipboard_processor",
+    "description": "JARVIS feature clipboard_processor",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: run(**kw) if kw else run(),
 }

@@ -1,5 +1,5 @@
 """
-Brahma AI Evo - Circuit Assembler & Hardware Vision Architect.
+JARVIS by Maheshwar Evo - Circuit Assembler & Hardware Vision Architect.
 Analyzes electronic components on screen or from voice input, resolves pin-to-pin wiring,
 safety warnings, and assembly steps, and launches the Holographic Circuit HUD.
 """
@@ -535,7 +535,7 @@ def launch_circuit_hud_from_screen(query: str = "") -> Dict[str, Any]:
 
 TOOL = {
     "name": "circuit_assembler",
-    "description": "Brahma feature circuit_assembler",
+    "description": "JARVIS feature circuit_assembler",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: circuit_assembler(**kw) if kw else circuit_assembler(),
 }

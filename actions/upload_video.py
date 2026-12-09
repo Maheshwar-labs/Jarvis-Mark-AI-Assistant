@@ -1,5 +1,5 @@
 """
-Brahma AI — Multi-Platform Video Publisher & Content Optimizer.
+JARVIS by Maheshwar — Multi-Platform Video Publisher & Content Optimizer.
 
 Automates video uploading and publishing across TikTok Studio, YouTube Shorts,
 and Instagram Reels. Discovers the latest video file from Desktop/Downloads/Videos,
@@ -106,7 +106,7 @@ def _find_candidate_video(custom_path: Optional[str] = None) -> Optional[Path]:
 def _generate_video_copy(brief: str, platform: str) -> dict:
     """Uses Brahma's AI client to generate high-performing hooks, captions, and tags."""
     system_prompt = (
-        "You are Brahma AI's Social Media Video Director and Viral Copywriter. "
+        "You are JARVIS by Maheshwar's Social Media Video Director and Viral Copywriter. "
         f"Generate high-engagement publication metadata for {platform.title()}. "
         "Respond ONLY with a valid JSON object matching this schema:\n"
         "{\n"
@@ -206,7 +206,7 @@ def run(parameters: dict, player=None, speak=None, session_memory=None) -> str:
     except Exception as e:
         logger.error(f"Failed to open upload URL: {e}")
 
-    # Step 6: Present Rich Card in Brahma UI
+    # Step 6: Present Rich Card in JARVIS UI
     ui_card = (
         f"### 🎬 {platform_name.upper()} VIDEO PUBLISHING ASSISTANT\n\n"
         f"- **Selected Video**: `{video_file.name if video_file else 'None located'}`\n"
@@ -238,7 +238,7 @@ upload_video = run
 
 TOOL = {
     "name": "upload_video",
-    "description": "Brahma feature upload_video",
+    "description": "JARVIS feature upload_video",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: run(**kw) if kw else run(),
 }

@@ -1,6 +1,6 @@
 """
 actions/game_sentinel.py
-Brahma AI - Game Sentinel & Hardware Turbo Boost Action.
+JARVIS by Maheshwar - Game Sentinel & Hardware Turbo Boost Action.
 Provides high-performance hardware tuning, Mem Reduct RAM purging, process priority elevation,
 and automatic Windows power scheme switching for gaming.
 """
@@ -78,7 +78,7 @@ def run(parameters: Dict[str, Any], player: Any = None, session_memory: Any = No
 
 TOOL = {
     "name": "game_sentinel",
-    "description": "Brahma feature game_sentinel",
+    "description": "JARVIS feature game_sentinel",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: run(**kw) if kw else run(),
 }

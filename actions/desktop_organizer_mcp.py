@@ -1,7 +1,7 @@
 from core.user_paths import get_user_data_dir
 # actions/desktop_organizer_mcp.py
 """
-Smart Desktop & Downloads Organizer MCP for Brahma AI.
+Smart Desktop & Downloads Organizer MCP for JARVIS by Maheshwar.
 Provides safe, intelligent file classification, dry-run previews,
 full transaction rollback (undo), duplicate detection, and cleanup.
 """
@@ -579,7 +579,7 @@ def smart_organizer(
 
 TOOL = {
     "name": "desktop_organizer_mcp",
-    "description": "Brahma feature desktop_organizer_mcp",
+    "description": "JARVIS feature desktop_organizer_mcp",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: _format_bytes(**kw) if kw else _format_bytes(),
 }

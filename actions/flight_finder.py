@@ -218,7 +218,7 @@ def _format_text_report(
     page_url:    str,
 ) -> str:
     lines = [
-        "Brahma AI - Flight Search Results",
+        "JARVIS by Maheshwar - Flight Search Results",
         "─" * 50,
         f"Route     : {origin} → {destination}",
         f"Date      : {date}",

@@ -621,7 +621,7 @@ def fetch_radar_timestamp() -> Optional[int]:
 
 TOOL = {
     "name": "geospatial_globe",
-    "description": "Brahma feature geospatial_globe",
+    "description": "JARVIS feature geospatial_globe",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: geocode_location(**kw) if kw else geocode_location(),
 }

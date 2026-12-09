@@ -308,11 +308,13 @@ def is_key_error(err: str) -> bool:
     """
     low = err.lower()
     return ("api key not valid" in low or "api_key_invalid" in low
-            or "api key expired" in low or "invalid api key" in low)
+            or "api key expired" in low or "invalid api key" in low
+            or "consumer_suspended" in low or "reported as leaked" in low)
 
 
 def is_quota_error(err: str) -> bool:
-    return "429" in err or "RESOURCE_EXHAUSTED" in err
+    return ("429" in err or "RESOURCE_EXHAUSTED" in err
+            or "exceeded your current quota" in err.lower())
 
 
 def is_unavailable_error(err: str) -> bool:
@@ -375,54 +377,115 @@ def _cooling(model: str) -> bool:
         return False
 
 
-_KEY_IDX = 0
-def api_keys_pool() -> list[str]:
-    try:
-        from memory.config_manager import get_gemini_keys
-        ks = get_gemini_keys()
-        if ks:
-            return ks
-    except Exception:
-        pass
-    k = api_key()
-    return [k] if k else []
+MAX_FALLBACK_KEYS = 20
+_key_rest: dict[str, float] = {}
+_active_key = ""
+_errors = threading.local()
 
-def next_api_key() -> str:
-    global _KEY_IDX
-    ks = api_keys_pool()
-    if not ks:
-        return ''
-    k = ks[_KEY_IDX % len(ks)]
-    _KEY_IDX += 1
-    return k
+
+def key_pool() -> list:
+    """Primary key first, then the fallback keys; blanks and repeats removed."""
+    try:
+        data = json.loads(_KEY_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    extra = data.get("gemini_fallback_keys")
+    keys = [data.get("gemini_api_key")] + (extra if isinstance(extra, list) else [])
+    return list(dict.fromkeys(str(k).strip() for k in keys if k and str(k).strip()))
+
 
 def api_key(refresh: bool = False) -> str:
-    """The Gemini key from config/api_keys.json. Cached; never raises."""
-    global _cached_key
+    """The key in use. Stays on one key until it fails. Never raises."""
+    global _active_key
+    pool = key_pool()
     with _key_lock:
-        if _cached_key is not None and not refresh:
-            return _cached_key
-        try:
-            data = json.loads(_KEY_FILE.read_text(encoding="utf-8"))
-            new_key = str(data.get("gemini_api_key") or "")
-        except Exception:
-            new_key = ""
-        if _cached_key is not None and new_key != _cached_key:
-            # What a model answered to the old key says nothing about the new one.
-            with _cool_lock:
-                _cooldown.clear()
-                _gone.clear()
-        _cached_key = new_key
-        return _cached_key
+        if not pool:
+            _active_key = ""
+        else:
+            now = time.monotonic()
+            if _active_key not in pool or _key_rest.get(_active_key, 0) > now:
+                start = pool.index(_active_key) + 1 if _active_key in pool else 0
+                order = pool[start:] + pool[:start]
+                ready = [k for k in order if _key_rest.get(k, 0) <= now]
+                _active_key = ready[0] if ready else min(pool, key=lambda k: _key_rest[k])
+        return _active_key
+
+
+def rotate_key(failed: str, err: str) -> bool:
+    """Rest a refused or exhausted key. True if another key is ready now."""
+    if is_key_error(err):
+        rest = _GONE_SECONDS
+    elif is_quota_error(err):
+        rest = _COOLDOWN_SECONDS
+    else:
+        return False          # network or model trouble: not the key's fault
+    pool = key_pool()
+    with _key_lock:
+        now = time.monotonic()
+        _key_rest[failed] = now + rest
+        ready = any(_key_rest.get(k, 0) <= now for k in pool)
+    if ready:
+        with _cool_lock:      # model cooldowns belonged to the old key
+            _cooldown.clear()
+            _gone.clear()
+        n = pool.index(failed) + 1 if failed in pool else "?"
+        print(f"[Gemini] key #{n} failed - switching to the next key")
+    return ready
+
+
+def call(contents, tier: str = FAST, config=None,
+         timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "",
+         provider: str = "", vision: bool = False, extra_body: dict | None = None):
+    """_call_once, retried on the next key when this one is refused or out of quota."""
+    pool = key_pool()
+    pinned = bool(key) and key not in pool
+    reply = None
+    for _ in range(max(1, len(pool))):
+        used = key if pinned else api_key()
+        _errors.key_error = ""
+        reply = _call_once(contents, tier, config, timeout_ms, used, provider,
+                           vision, extra_body)
+        if reply is not None or pinned or not _errors.key_error:
+            break
+        if not rotate_key(used, _errors.key_error):
+            break
+    return reply
+
+
+class _Rotating:
+    """For callers that use the client directly: generate_content moves to the
+    next key when one is refused or out of quota."""
+
+    def __init__(self, timeout_ms: int):
+        self._timeout = timeout_ms
+        self.models = self
+
+    def generate_content(self, **kwargs):
+        tries = max(1, len(key_pool()))
+        for attempt in range(tries):
+            used = api_key()
+            try:
+                return _raw_client(self._timeout, used).models.generate_content(**kwargs)
+            except Exception as e:
+                if not rotate_key(used, str(e)) or attempt == tries - 1:
+                    raise
 
 
 def client(timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = ""):
+    if key:
+        return _raw_client(timeout_ms, key)
+    if not api_key():
+        raise RuntimeError("no Gemini API key is configured")
+    return _Rotating(timeout_ms)
+
+
+def _raw_client(timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = ""):
     """A configured genai.Client with a deadline on it. Raises if there is no
     key, because a caller that cannot work without one should say so."""
     from google import genai
     from google.genai import types as gtypes
 
-    key = key or next_api_key()
+    key = key or api_key()
     if not key:
         raise RuntimeError("no Gemini API key is configured")
     return genai.Client(
@@ -732,7 +795,7 @@ def _provider_call(model: str, contents, config, timeout_ms: int):
     return _Reply(text_out)
 
 
-def call(contents, tier: str = FAST, config=None,
+def _call_once(contents, tier: str = FAST, config=None,
          timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "",
          provider: str = "", vision: bool = False, extra_body: dict | None = None):
     """Run one generation, walking the ladder until one answers.
@@ -823,6 +886,9 @@ def call(contents, tier: str = FAST, config=None,
             return cl.models.generate_content(**kwargs)
         except Exception as e:
             msg = str(e)
+            if not model.startswith(PROVIDER_PREFIX) and (
+                    is_key_error(msg) or is_quota_error(msg)):
+                _errors.key_error = msg
             if is_key_error(msg) and not model.startswith(PROVIDER_PREFIX):
                 key_refused = True
                 print(f"[Gemini] the API key was refused — {msg[:120]}")
@@ -847,19 +913,9 @@ def text(contents, tier: str = FAST, config=None,
     """`call`, reduced to the reply text. `default` when nothing answered."""
     resp = call(contents, tier=tier, config=config,
                 timeout_ms=timeout_ms, key=key)
-    out = (getattr(resp, "text", None) or "").strip() if resp is not None else ""
-    if out:
-        return out
-    if isinstance(contents, str) and contents.strip():
-        try:
-            from core import model_router
-            fb = model_router.call(contents, task=("fast" if tier == FAST else "writing"))
-            if fb and fb.strip():
-                print("[Gemini] Fallback answered via model_router.")
-                return fb.strip()
-        except Exception as e:
-            print(f"[Gemini] model_router fallback skipped: {e}")
-    return default
+    if resp is None:
+        return default
+    return (getattr(resp, "text", None) or "").strip() or default
 
 
 def as_json(contents, tier: str = FAST, config=None,

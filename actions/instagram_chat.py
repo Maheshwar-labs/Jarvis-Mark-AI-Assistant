@@ -1,7 +1,7 @@
 from core.user_paths import get_user_data_dir
 # actions/instagram_chat.py
 """
-Instagram Chat Integration for Brahma AI.
+Instagram Chat Integration for JARVIS by Maheshwar.
 
 Listens for incoming DMs on Instagram and replies using Brahma's core generation.
 """

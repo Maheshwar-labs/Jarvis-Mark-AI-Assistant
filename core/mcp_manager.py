@@ -1,7 +1,7 @@
 """
 core/mcp_manager.py
 ===================
-Brahma AI - Universal Model Context Protocol (MCP) Manager.
+JARVIS by Maheshwar - Universal Model Context Protocol (MCP) Manager.
 
 Standard: JSON-RPC 2.0 over stdio (compatible with Claude Desktop & Claude Code).
 Connects Brahma to any MCP server published on the internet:

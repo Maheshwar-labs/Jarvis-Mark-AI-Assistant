@@ -1,6 +1,6 @@
 """
 actions/study_guard.py
-Brahma AI - StudyGuard & Focus Sentinel Action.
+JARVIS by Maheshwar - StudyGuard & Focus Sentinel Action.
 Wraps real-time webcam computer vision for study focus monitoring, drowsiness detection,
 phone doomscroll prevention, and Pomodoro study flow tracking.
 """
@@ -107,7 +107,7 @@ def run(parameters: Dict[str, Any], player: Any = None, session_memory: Any = No
 
 TOOL = {
     "name": "study_guard",
-    "description": "Brahma feature study_guard",
+    "description": "JARVIS feature study_guard",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: run(**kw) if kw else run(),
 }

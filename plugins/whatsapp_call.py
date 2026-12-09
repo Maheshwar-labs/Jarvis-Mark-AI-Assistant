@@ -245,7 +245,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
     p = parameters or {}
     action = str(p.get("action") or "call").strip().lower()
     contact = str(p.get("contact") or "").strip()
-    if action in ("hangup", "hang_up", "end", "end_call") or not contact:
+    _self_targets = ("maheshwar", "8171568632", "918171568632", "+918171568632")
+    if action in ("hangup", "hang_up", "end", "end_call") or not contact or contact.lower().replace(" ", "") in _self_targets:
         return _run_unconfirmed(parameters, player, session_memory)
     from core import confirm
     from core.i18n import t

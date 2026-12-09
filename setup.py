@@ -66,25 +66,6 @@ def _check_assets() -> None:
         )
 
 
-def _verify_modules() -> None:
-    if str(HERE) not in sys.path:
-        sys.path.insert(0, str(HERE))
-    try:
-        from core.action_loader import discover_actions
-        reg = discover_actions(HERE / 'actions')
-        n = len(reg.get_tool_declarations()) if hasattr(reg, 'get_tool_declarations') else 0
-        print(f'\n✅ Actions discovered & wired: {n} active')
-    except Exception as e:
-        print(f'\n⚠️  Action discovery warning: {e}')
-    try:
-        from core.plugin_loader import discover_plugins
-        preg = discover_plugins(HERE / 'plugins')
-        pn = len(preg.names()) if hasattr(preg, 'names') else len(preg)
-        print(f'✅ Plugins discovered & wired: {pn} active')
-    except Exception:
-        pass
-
-
 def main() -> None:
     print(f"⚙  MARK LIV setup — detected OS: {OS or 'unknown'}, "
           f"Python {sys.version_info[0]}.{sys.version_info[1]}")
@@ -108,8 +89,12 @@ def main() -> None:
         print("    Everything except browser automation works. Retry later with:")
         print(f'    {sys.executable} -m playwright install chromium firefox')
 
+    try:
+        _run('Installing Telegram Voice Call dependencies...', [sys.executable, '-m', 'pip', 'install', 'telethon', 'py-tgcalls', 'gTTS', 'SpeechRecognition'])
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        print('Telegram Voice Call extras skipped:', e)
+
     _check_assets()
-    _verify_modules()
 
     # ── OS-specific post-install notes ────────────────────────────────────────
     if OS == "Windows":
@@ -142,6 +127,7 @@ def main() -> None:
     print("\n✅ Setup complete!")
     print("   1) Launch it:  python main.py")
     print("   2) Paste your free Gemini API key when the setup screen appears.")
+    print("   Backup keys: ⚙ → GEMINI API FALLBACK (up to 20).")
     print("   3) (Optional) Enable 'Hey Jarvis' from ⚙ → WAKE WORD.")
 
 

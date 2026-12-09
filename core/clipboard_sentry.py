@@ -1,5 +1,5 @@
 """
-Clipboard Sentry for Brahma AI.
+Clipboard Sentry for JARVIS by Maheshwar.
 Monitors the Windows clipboard in the background for actionable technical content:
 - Tracebacks / Exceptions
 - JSON structures

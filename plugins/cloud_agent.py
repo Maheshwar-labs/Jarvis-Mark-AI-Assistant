@@ -925,8 +925,9 @@ def _settings_payload(cfg: dict) -> dict:
         out["text_model"] = gemini.text_model() if hasattr(gemini, "text_model") else ""
     except Exception:
         pass
-    if cfg.get("share_gemini_key", True) and keys.get("gemini_api_key") and not _managed_relay():
-        out["gemini_api_key"] = keys["gemini_api_key"]
+    from core import gemini
+    if cfg.get("share_gemini_key", True) and gemini.api_key() and not _managed_relay():
+        out["gemini_api_key"] = gemini.api_key()
     tg = _tg_cfg()
     if not cfg.get("share_telegram", True):
         out["telegram"] = {"disabled": True}

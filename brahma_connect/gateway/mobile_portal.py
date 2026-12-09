@@ -1,6 +1,6 @@
 """
 brahma_connect/gateway/mobile_portal.py
-Zero-Install Mobile Companion Web Portal for Brahma AI.
+Zero-Install Mobile Companion Web Portal for JARVIS by Maheshwar.
 Provides instant lock-screen notifications, Web Audio chimes, live WebSocket mesh syncing,
 and bidirectional voice & remote controls on Android and iOS devices without installing an app.
 """
@@ -14,7 +14,7 @@ def get_mobile_portal_html(host_ip: str = "127.0.0.1", port: int = 8765) -> str:
 <meta name="theme-color" content="#030712">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>⚡ Brahma AI • Mobile Companion</title>
+<title>⚡ JARVIS by Maheshwar • Mobile Companion</title>
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }}
   body {{
@@ -229,7 +229,7 @@ def get_mobile_portal_html(host_ip: str = "127.0.0.1", port: int = 8765) -> str:
   <div class="card">
     <div class="card-title">Lock Screen & Push Alerts</div>
     <p style="font-size: 12px; color: #94a3b8; line-height: 1.4;">
-      Enable browser push notifications to receive real-time alerts whenever Brahma AI comes online or completes a task.
+      Enable browser push notifications to receive real-time alerts whenever JARVIS by Maheshwar comes online or completes a task.
     </p>
     <button id="btnNotif" class="btn btn-primary" onclick="enableNotifications()">
       🔔 Enable Lock Screen Alerts
@@ -263,7 +263,7 @@ def get_mobile_portal_html(host_ip: str = "127.0.0.1", port: int = 8765) -> str:
   </div>
 
   <div class="footer">
-    Brahma AI NetSentinel • Zero-Install Local Transport Layer
+    JARVIS by Maheshwar NetSentinel • Zero-Install Local Transport Layer
   </div>
 </div>
 
@@ -391,7 +391,7 @@ def get_mobile_portal_html(host_ip: str = "127.0.0.1", port: int = 8765) -> str:
         log(`Received event: ${{mtype}}`);
 
         if (mtype === 'notification' || mtype === 'broadcast' || mtype === 'device_online' || mtype === 'alert') {{
-          const text = msg.payload?.message || msg.payload?.text || 'Brahma AI Online // Node Linked';
+          const text = msg.payload?.message || msg.payload?.text || 'JARVIS by Maheshwar Online // Node Linked';
           showLocalNotification('⚡ BRAHMA AI', text);
         }}
       }} catch (e) {{}}

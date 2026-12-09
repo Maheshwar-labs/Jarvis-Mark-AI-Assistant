@@ -564,7 +564,8 @@ class AppearanceOverlay(QFrame):
             grid.addWidget(w, rowi[0], 1)
             rowi[0] += 1
 
-        self._centre = _Seg((("deck", "ARC CORE"), ("core", "REACTOR"), ("face", "FACE")), centre)
+        self._centre = _Seg((("deck", "ARC CORE"), ("core", "REACTOR"), ("face", "FACE"), ("sun", "SUN"),
+                           ("nova", "VFX"), ("photo", "REAL")), centre)
         self._centre.picked.connect(self.centre_picked.emit)
         row("CENTRE", self._centre)
 
@@ -645,7 +646,8 @@ class AppearanceOverlay(QFrame):
                 h.addWidget(b, 1)
             row(label, box)
 
-        toggles((("parallax", "PARALLAX"), ("scanlines", "SCANLINES"), ("boot", "START-UP")),
+        toggles((("parallax", "PARALLAX"), ("scanlines", "SCANLINES"), ("boot", "START-UP"),
+                 ("sun_face", "SUN FACE"), ("auto_colour", "AUTO COLOUR")),
                 "EFFECTS", lambda k: bool(LOOK.get(k, True)), self._set)
         toggles((("systems", "SYSTEMS"), ("windows", "APPS"), ("network", "NETWORK"),
                  ("status", "STATUS"), ("tasks", "TASKS")),

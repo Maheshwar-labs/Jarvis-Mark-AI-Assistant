@@ -75,7 +75,7 @@ def unlock_device(parameters: dict, response=None, player=None, session_memory=N
 
 TOOL = {
     "name": "unlock_device",
-    "description": "Brahma feature unlock_device",
+    "description": "JARVIS feature unlock_device",
     "parameters": {"type": "OBJECT", "properties": {}},
     "handler": lambda **kw: unlock_device(**kw) if kw else unlock_device(),
 }

@@ -187,7 +187,7 @@ class BrahmaGateway:
             "permissions": list(record.permissions),
         }
 
-    async def disconnect_device(self, device_or_target: str, *, reason: str = "Disconnected by Brahma") -> dict[str, Any]:
+    async def disconnect_device(self, device_or_target: str, *, reason: str = "Disconnected by JARVIS") -> dict[str, Any]:
         query = str(device_or_target or "").strip()
         matches = self.device_manager.resolve(query)
         record = None

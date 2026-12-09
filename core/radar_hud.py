@@ -1,6 +1,6 @@
 """
 core/radar_hud.py
-Brahma AI - Ultron Tactical Net-Radar & Plan Position Indicator (PPI) HUD.
+JARVIS by Maheshwar - Ultron Tactical Net-Radar & Plan Position Indicator (PPI) HUD.
 Provides a minimal, sleek, non-AI-slop holographic radar popup overlay that displays
 live subnet sweeps, discovered LAN devices, and hardware controls in real time.
 """
@@ -161,7 +161,7 @@ class RadarBridge(QObject):
 class RadarPopupOverlay(QWidget):
     """
     Sleek, minimalist tactical radar overlay that floats directly inside
-    the Brahma AI interface or as a standalone dialog.
+    the JARVIS by Maheshwar interface or as a standalone dialog.
     """
     closed = pyqtSignal()
 
@@ -303,7 +303,7 @@ class RadarPopupOverlay(QWidget):
 
 def show_radar_hud(radar_data: Optional[Dict[str, Any]] = None, parent: Optional[QWidget] = None) -> Optional[QWidget]:
     """
-    Displays the Ultron Net-Radar popup overlay inside the active Brahma AI window,
+    Displays the Ultron Net-Radar popup overlay inside the active JARVIS by Maheshwar window,
     or opens a standalone frameless modal dialog if no main window exists.
     """
     app = QApplication.instance()
