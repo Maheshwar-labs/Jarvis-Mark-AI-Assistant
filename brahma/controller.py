@@ -4,6 +4,7 @@ from brahma.core.config import NeuralAirConfig
 from brahma.fusion.pointer_fsm import NeuralPointerFSM, PointerOutput
 from brahma.io.inject import WinInputInjector
 from brahma.fusion.ui_magnet import UIAutomationMagnet
+from brahma.hud.radial_menu import StarkRadialSelector
 
 class BrahmaNeuralController:
     """High-level runtime connecting NeuralPointerFSM, SendInput, Undo Stack & Stark Reticle."""
@@ -12,6 +13,7 @@ class BrahmaNeuralController:
         self.cfg = NeuralAirConfig.load()
         self.injector = WinInputInjector(dry_run=dry_run)
         self.magnet = UIAutomationMagnet(radius_px=getattr(self.cfg, "magnet_radius_px", 42.0), strength=getattr(self.cfg, "magnet_strength", 0.28))
+        self.radial = StarkRadialSelector()
         self.fsm = NeuralPointerFSM(self.cfg, self.injector.screen_w, self.injector.screen_h)
         self._had_hand = False
         self.reticle = None
@@ -39,6 +41,14 @@ class BrahmaNeuralController:
 
     def undo_last(self) -> str:
         return self.injector.undo_last()
+
+    def open_radial_menu(self, x: float | None = None, y: float | None = None) -> None:
+        if x is None or y is None:
+            x, y = self.injector.get_cursor_pos()
+        self.radial.open_at(x, y)
+
+    def close_radial_menu(self) -> None:
+        self.radial.close()
 
     def shutdown(self) -> None:
         for ev, _ in self.fsm.on_hand_lost():
