@@ -168,6 +168,7 @@ def transcribe_wav(wav_path: str, language: str = "hi-IN", groq_client: Any = No
                 res = groq_client.audio.transcriptions.create(
                     file=(Path(wav_path).name, f.read()),
                     model="whisper-large-v3-turbo",
+                    language="hi",
                                         prompt="Hello Jarvis, Maheshwar sir, Hinglish, Hindi, English, call, news, open, search",
                 )
             text = str(getattr(res, "text", "") or "").strip()
@@ -386,8 +387,8 @@ class JarvisBrain:
 
         if tool_name and isinstance(tool_name, str) and self.registry and self.registry.has(tool_name):
             tool_out = self._run_plugin_safely(tool_name, tool_args)
-            if tool_out and len(tool_out) < 140 and tool_out.lower() != "done.":
-                reply = f"{reply}. {tool_out}" if reply else tool_out
+            if not reply:
+                reply = tool_out[:120] if (tool_out and "=" not in tool_out) else "Haan sir, kar diya."
             elif not reply:
                 reply = "Haan sir, kar diya."
             self.history.append((cleaned, reply))
